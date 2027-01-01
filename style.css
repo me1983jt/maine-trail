@@ -740,3 +740,41 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
   font-size: clamp(13px, 1.4vw, 15.5px) !important;
   line-height: 1.38 !important;
 }
+
+
+/* === v5b2: REAL-SURFACE UI POLISH (PAINTED WOOD, PAPER, BRUSHED METAL) === */
+.modal-card {
+  border: 3px solid #6b4728;
+  box-shadow: inset 0 0 0 1px rgba(232,196,120,0.45), 0 14px 36px rgba(0,0,0,0.72);
+}
+.modal-actions {
+  background-image: linear-gradient(180deg, rgba(42,50,37,0.94), rgba(26,32,23,0.98)), url('assets/ui-olive.png');
+  background-size: auto, 128px 128px;
+  border-top: 2px solid #5e4126;
+}
+.mini-hud {
+  background-image: linear-gradient(180deg, rgba(64,43,25,0.92), rgba(44,29,17,0.96)), url('assets/ui-wood.png');
+  background-size: auto, 160px 160px;
+  border: 2px solid #8a6238;
+  color: #f6e7c6;
+  padding: 5px 10px;
+  border-radius: 4px;
+  font-weight: 800;
+}
+.mini-controls {
+  background-image: linear-gradient(rgba(237,226,203,0.92), rgba(220,204,172,0.95)), url('assets/ui-paper.png');
+  background-size: auto, 256px 256px;
+  border: 1.5px solid #967752;
+  border-radius: 5px;
+  padding: 6px 10px;
+}
+.hud-icon-btn {
+  background-image: linear-gradient(180deg, rgba(64,77,56,0.92), rgba(38,46,34,0.96)), url('assets/ui-btn.png');
+  background-size: auto, 64px 64px;
+  border: 1.5px solid #6f4c2f;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 2px 3px rgba(0,0,0,0.45);
+}
+.hud-icon-btn.active {
+  border-color: #f0b550;
+  box-shadow: inset 0 0 0 1px #f0b550, 0 0 8px rgba(240,181,80,0.35);
+}

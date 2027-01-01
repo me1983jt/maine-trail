@@ -4,7 +4,7 @@ window.MAINE_DATA = {
   region: function (lat, lon) {
     if (typeof lon === "number") {
       if (lon < -102 && lat < 39.5) return "desert";
-      if (lon < -88) return "plains";
+      if (lon < -95 || (lon < -88 && lat >= 36)) return "plains";
     }
     if (lat < 36) return "south";
     if (lat < 42.6) return "mid";
@@ -17,8 +17,8 @@ window.MAINE_DATA = {
   ROUTES: {
     miami: { id: "miami", name: "Miami Ruins, FL", short: "Miami", startId: "miami", totalMiles: 2000, estMinutes: 30, map: "east", startChipsBonus: 0, speedFactor: 1.0, tickMs: 1150, diff: "Classic (2,000 mi)", desc: "I-95 coastal corridor: Florida heat, hurricane squalls, 3 forks, and Maine blizzards." },
     nola:  { id: "nola",  name: "New Orleans Bayou, LA", short: "New Orleans", startId: "nola", totalMiles: 2050, estMinutes: 30, map: "us", startChipsBonus: 60, speedFactor: 1.03, tickMs: 1120, diff: "Standard (2,050 mi)", desc: "Gulf & Piedmont run via Mobile, Birmingham, Atlanta & Charlotte, joining I-95 at Richmond." },
-    la:    { id: "la",    name: "Los Angeles Basin, CA", short: "Los Angeles", startId: "la", totalMiles: 3350, estMinutes: 46, map: "us", startChipsBonus: 260, speedFactor: 1.24, tickMs: 680, diff: "Long Haul (3,350 mi)", desc: "I-40 Southwest desert & high plains to Memphis, then I-81 valley into New England & Maine." },
-    sf:    { id: "sf",    name: "San Francisco Bay, CA", short: "San Francisco", startId: "sf", totalMiles: 3450, estMinutes: 48, map: "us", startChipsBonus: 280, speedFactor: 1.24, tickMs: 680, diff: "Extreme (3,450 mi)", desc: "I-80 over Donner Pass, Salt Lake, Cheyenne, Omaha, Chicago, Buffalo & Albany into Portland, ME." }
+    la:    { id: "la",    name: "Los Angeles Basin, CA", short: "Los Angeles", startId: "la", totalMiles: 3350, estMinutes: 46, map: "us", startChipsBonus: 340, speedFactor: 1.05, tickMs: 1450, diff: "Long Haul (3,350 mi)", desc: "I-40 Southwest desert & high plains to Memphis, then I-81 valley into New England & Maine." },
+    sf:    { id: "sf",    name: "San Francisco Bay, CA", short: "San Francisco", startId: "sf", totalMiles: 3450, estMinutes: 48, map: "us", startChipsBonus: 360, speedFactor: 1.05, tickMs: 1450, diff: "Extreme (3,450 mi)", desc: "I-80 over Donner Pass, Salt Lake, Cheyenne, Omaha, Chicago, Buffalo & Albany into Portland, ME." }
   },
 
   PROFESSIONS: [

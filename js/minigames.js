@@ -27,44 +27,41 @@ window.MAINE_MINI = (function () {
     const reg = window.MAINE_DATA && window.MAINE_DATA.region ? window.MAINE_DATA.region(lat, lon) : (lat < 36 ? "south" : (lat < 43 ? "mid" : "north"));
     if (reg === "desert") {
       return [
-        { id: "javelina",   name: "Javelina",     meat: 46, speed: 1.65, size: 19, hp: 1, spr: null, color: "#6d5848" },
-        { id: "deer",       name: "Mule Deer",    meat: 64, speed: 1.95, size: 22, hp: 1, spr: null, color: "#a5794d" },
-        { id: "jackrabbit", name: "Jackrabbit",   meat: 14, speed: 2.55, size: 12, hp: 1, spr: null, color: "#b6a080" },
-        { id: "coyote",     name: "Coyote",       meat: 24, speed: 2.25, size: 16, hp: 1, spr: null, color: "#9c825c" }
+        { id: "javelina",   name: "Javelina",     meat: 46, speed: 1.65, size: 22, hp: 1, strip: "spr-hog-run.png",       frames: 6, scale: 0.92 },
+        { id: "deer",       name: "Mule Deer",    meat: 64, speed: 1.95, size: 24, hp: 1, strip: "spr-deer-run.png",      frames: 6, scale: 0.98 },
+        { id: "jackrabbit", name: "Jackrabbit",   meat: 14, speed: 2.55, size: 15, hp: 1, strip: "spr-rabbit-run.png",    frames: 6, scale: 0.70 },
+        { id: "coyote",     name: "Coyote",       meat: 24, speed: 2.25, size: 18, hp: 1, strip: "spr-fox-run.png",       frames: 6, scale: 0.85 }
       ];
     }
     if (reg === "plains") {
       return [
-        { id: "bison",      name: "Plains Bison", meat: 105, speed: 1.15, size: 29, hp: 2, spr: null, color: "#4e3626" },
-        { id: "pronghorn",  name: "Pronghorn",    meat: 58,  speed: 2.35, size: 21, hp: 1, spr: null, color: "#b88248" },
-        { id: "turkey",     name: "Prairie Hen",  meat: 22,  speed: 1.95, size: 14, hp: 1, spr: null, color: "#7a5b3e" },
-        { id: "jackrabbit", name: "Jackrabbit",   meat: 15,  speed: 2.50, size: 12, hp: 1, spr: null, color: "#b6a080" }
+        { id: "bison",      name: "Plains Bison", meat: 105, speed: 1.15, size: 30, hp: 2, strip: "spr-bison-run.png",     frames: 6, scale: 1.18 },
+        { id: "elk",        name: "Bull Elk",     meat: 88,  speed: 1.50, size: 28, hp: 2, strip: "spr-elk-run.png",       frames: 6, scale: 1.12 },
+        { id: "pronghorn",  name: "Pronghorn",    meat: 58,  speed: 2.35, size: 23, hp: 1, strip: "spr-pronghorn-run.png", frames: 6, scale: 0.98 },
+        { id: "turkey",     name: "Prairie Hen",  meat: 22,  speed: 1.95, size: 16, hp: 1, strip: "spr-turkey-run.png",    frames: 6, scale: 0.78 }
       ];
     }
     if (reg === "south") {
-      // South (FL / GA / SC): Whitetail Deer, Feral Hog, Alligator, Wild Turkey
       return [
-        { id: "gator",  name: "Alligator",      meat: 55, speed: 1.15, size: 24, hp: 2, spr: null, color: "#4a633d" },
-        { id: "hog",    name: "Feral Hog",      meat: 52, speed: 1.55, size: 20, hp: 1, spr: null, color: "#5e4a3d" },
-        { id: "deer",   name: "Whitetail Deer", meat: 60, speed: 1.95, size: 22, hp: 1, spr: null, color: "#9c6d42" },
-        { id: "turkey", name: "Wild Turkey",    meat: 24, speed: 1.85, size: 15, hp: 1, spr: null, color: "#5a3f2d" }
+        { id: "gator",  name: "Alligator",      meat: 55, speed: 1.15, size: 26, hp: 2, strip: "spr-gator-run.png",   frames: 6, scale: 1.06 },
+        { id: "hog",    name: "Feral Hog",      meat: 52, speed: 1.55, size: 22, hp: 1, strip: "spr-hog-run.png",     frames: 6, scale: 0.95 },
+        { id: "deer",   name: "Whitetail Deer", meat: 60, speed: 1.95, size: 24, hp: 1, strip: "spr-deer-run.png",    frames: 6, scale: 0.98 },
+        { id: "turkey", name: "Wild Turkey",    meat: 24, speed: 1.85, size: 17, hp: 1, strip: "spr-turkey-run.png",  frames: 6, scale: 0.80 }
       ];
     }
     if (reg === "mid") {
-      // Mid-Atlantic / Southern New England (VA / DC / MD / PA / NY / CT / MA)
       return [
-        { id: "deer",   name: "Whitetail Deer",   meat: 62, speed: 1.90, size: 22, hp: 1, spr: null, color: "#96693f" },
-        { id: "turkey", name: "Wild Turkey",      meat: 26, speed: 1.85, size: 15, hp: 1, spr: null, color: "#5a3f2d" },
-        { id: "rabbit", name: "Cottontail Rabbit",meat: 14, speed: 2.35, size: 12, hp: 1, spr: null, color: "#a89882" },
-        { id: "fox",    name: "Red Fox",          meat: 20, speed: 2.25, size: 15, hp: 1, spr: null, color: "#b85a2a" }
+        { id: "deer",   name: "Whitetail Deer",    meat: 62, speed: 1.90, size: 24, hp: 1, strip: "spr-deer-run.png",   frames: 6, scale: 0.98 },
+        { id: "turkey", name: "Wild Turkey",       meat: 26, speed: 1.85, size: 17, hp: 1, strip: "spr-turkey-run.png", frames: 6, scale: 0.80 },
+        { id: "rabbit", name: "Cottontail Rabbit", meat: 14, speed: 2.35, size: 14, hp: 1, strip: "spr-rabbit-run.png", frames: 6, scale: 0.68 },
+        { id: "fox",    name: "Red Fox",           meat: 20, speed: 2.25, size: 18, hp: 1, strip: "spr-fox-run.png",    frames: 6, scale: 0.86 }
       ];
     }
-    // Maine / Far North: Bull Moose, Black Bear, Whitetail Deer, Snowshoe Hare
     return [
-      { id: "moose",  name: "Bull Moose",     meat: 98, speed: 1.20, size: 28, hp: 2, strip: "spr-moose-run.png", frames: 6, scale: 0.96 },
-      { id: "bear",   name: "Black Bear",     meat: 78, speed: 1.40, size: 25, hp: 2, strip: "spr-bear-run.png",  frames: 6, scale: 0.92 },
-      { id: "deer",   name: "Whitetail Deer", meat: 60, speed: 1.85, size: 21, hp: 1, spr: null, color: "#8f653e" },
-      { id: "hare",   name: "Snowshoe Hare",  meat: 16, speed: 2.35, size: 12, hp: 1, spr: null, color: "#e6edf2" }
+      { id: "moose",  name: "Bull Moose",     meat: 98, speed: 1.20, size: 28, hp: 2, strip: "spr-moose-run.png",  frames: 6, scale: 0.96 },
+      { id: "bear",   name: "Black Bear",     meat: 78, speed: 1.40, size: 25, hp: 2, strip: "spr-bear-run.png",   frames: 6, scale: 0.92 },
+      { id: "deer",   name: "Whitetail Deer", meat: 60, speed: 1.85, size: 23, hp: 1, strip: "spr-deer-run.png",   frames: 6, scale: 0.96 },
+      { id: "hare",   name: "Snowshoe Hare",  meat: 16, speed: 2.35, size: 14, hp: 1, strip: "spr-rabbit-run.png", frames: 6, scale: 0.68 }
     ];
   }
 
@@ -210,7 +207,7 @@ window.MAINE_MINI = (function () {
     const onDone = opts.onDone || function () {};
     const SPECIES = getHuntSpecies(lat, opts.lon);
     const bgName = ({ desert: "travel-desert-v5.png", plains: "travel-plains-v5.png", south: "travel-south-v4.png", mid: "travel-mid-v4.png", north: "lm-lincoln.png" })[region] || "lm-lincoln.png";
-    [bgName, "spr-cover-pine-v4.png", "spr-hunter.png", "spr-moose-run.png", "spr-bear-run.png", "spr-hunter-run.png", "spr-moose.png", "spr-bear.png"].forEach(img);
+    [bgName, "spr-cover-pine-v4.png", "spr-hunter.png", "spr-gator-run.png", "spr-hog-run.png", "spr-deer-run.png", "spr-elk-run.png", "spr-turkey-run.png", "spr-bison-run.png", "spr-pronghorn-run.png", "spr-fox-run.png", "spr-rabbit-run.png", "spr-moose-run.png", "spr-bear-run.png", "spr-hunter-run.png", "spr-moose.png", "spr-bear.png"].forEach(img);
 
     let ammo = opts.ammo || 0;
     let meat = 0, shots = 0, hits = 0, timeLeft = 32;
@@ -343,7 +340,23 @@ window.MAINE_MINI = (function () {
       } else if (region === "north" && ready(img("spr-cover-pine-v4.png"))) {
         const tree=img("spr-cover-pine-v4.png");
         ctx.drawImage(tree,-49,-118,98,120);
-      } else if (region === "south") {
+      } else if (region === "desert") {
+          // Saguaro cactus & desert juniper shrub
+          ctx.fillStyle = "#527848";
+          ctx.fillRect(-7, -86, 14, 86);
+          ctx.fillRect(-24, -62, 17, 10); ctx.fillRect(-24, -76, 10, 20);
+          ctx.fillRect(7, -54, 17, 10);  ctx.fillRect(14, -68, 10, 20);
+          ctx.fillStyle = "#3c5934";
+          ctx.fillRect(-2, -84, 3, 82);
+        } else if (region === "plains") {
+          // Golden-olive prairie cottonwood & sagebrush
+          ctx.fillStyle = "#6c5238";
+          ctx.fillRect(-8, -72, 16, 72);
+          ctx.fillStyle = "#7c8646";
+          ctx.beginPath(); ctx.arc(0, -82, 34, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#98a056";
+          ctx.beginPath(); ctx.arc(-14, -90, 20, 0, Math.PI * 2); ctx.arc(16, -86, 18, 0, Math.PI * 2); ctx.fill();
+        } else if (region === "south") {
         ctx.fillStyle="#806545";
         ctx.beginPath();ctx.moveTo(-19,0);ctx.lineTo(-11,-122);ctx.lineTo(12,-122);ctx.lineTo(21,0);ctx.closePath();ctx.fill();
         ctx.strokeStyle="#aa8959";ctx.lineWidth=3;
@@ -621,7 +634,7 @@ window.MAINE_MINI = (function () {
 
     const region = window.MAINE_DATA.region(lat, opts.lon);
     const walkBg = ({ desert: "hunt-desert-v5.png", plains: "hunt-plains-v5.png", south: "hunt-south-v4.png", mid: "hunt-mid-v4.png", north: "hunt-bg.png" })[region] || "hunt-bg.png";
-    [walkBg, "spr-hunter.png", "spr-moose-run.png", "spr-bear-run.png", "spr-hunter-run.png", "spr-moose.png", "spr-bear.png"].forEach(img);
+    [walkBg, "spr-hunter.png", "spr-gator-run.png", "spr-hog-run.png", "spr-deer-run.png", "spr-elk-run.png", "spr-turkey-run.png", "spr-bison-run.png", "spr-pronghorn-run.png", "spr-fox-run.png", "spr-rabbit-run.png", "spr-moose-run.png", "spr-bear-run.png", "spr-hunter-run.png", "spr-moose.png", "spr-bear.png"].forEach(img);
 
     let ammo = opts.ammo || 20;
     let meat = 0, shots = 0, hits = 0, timeLeft = 32;

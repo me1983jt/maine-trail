@@ -44,7 +44,7 @@ window.MAINE_ART = (function () {
     ["map-east-v5.png", "map-us-v5.png", "travel-desert-v5.png", "travel-plains-v5.png", "travel-south-v4.png", "travel-mid-v4.png", "title.png", "travel-sky.png", "travel-pines.png", "spr-rig.png", "spr-compass.png", "spr-goose.png"].forEach(img);
   }
 
-  function drawRigSprite(ctx, x, y, tick, moving, hasFuel, snowing) {
+  function drawRigSprite(ctx, x, y, tick, moving, hasFuel, snowing, region) {
     ctx.save();
     const bob = moving ? Math.sin(tick * 0.35) * 1.5 : 0;
     ctx.translate(x, y + bob);
@@ -247,7 +247,7 @@ window.MAINE_ART = (function () {
       }
 
       // Iron Sled plow truck rolling north!
-      drawRigSprite(ctx, w * 0.34, roadY + roadH * 0.42, tick, state.traveling, state.supplies.fuel > 0, weather.snow > 0);
+      drawRigSprite(ctx, w * 0.34, roadY + roadH * 0.42, tick, state.traveling, state.supplies.fuel > 0, weather.snow > 0, region);
     }
 
     // Weather overlays (snow, rain, fog)
@@ -322,11 +322,12 @@ window.MAINE_ART = (function () {
     if (!canvas || !state) return;
     const ctx = canvas.getContext("2d");
     const w = canvas.width, h = canvas.height;
+    const useUS = !!(state.routeId && state.routeId !== "miami");
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = "#264b5b";
+    ctx.fillStyle = "#224454";
     ctx.fillRect(0, 0, w, h);
-    const base = img("map-east-v5.png");
+    const base = img(useUS ? "map-us-v5.png" : "map-east-v5.png");
     if (ready(base)) {
       ctx.drawImage(base, 0, 0, w, h);
     } else {
@@ -335,32 +336,60 @@ window.MAINE_ART = (function () {
       }, { once: true });
     }
 
-    const lms = window.MAINE_DATA.LANDMARKS;
+    const allLms = window.MAINE_DATA.LANDMARKS;
     const byId = {};
-    lms.forEach(function (l) { byId[l.id] = l; });
-    function pt(lm) { return { x: lm.mapX * w, y: lm.mapY * h }; }
+    allLms.forEach(function (l) { byId[l.id] = l; });
+
+    // Filter to ONLY landmarks reachable on the active route!
+    const rtObj = (window.MAINE_DATA.ROUTES && state.routeId && window.MAINE_DATA.ROUTES[state.routeId]) || { startId: "miami" };
+    const activeSet = {};
+    const q = [rtObj.startId || "miami"];
+    while (q.length) {
+      const cid = q.shift();
+      if (activeSet[cid] || !byId[cid]) continue;
+      activeSet[cid] = true;
+      const cl = byId[cid];
+      if (cl.nextId) q.push(cl.nextId);
+      if (cl.fork && cl.fork.options) cl.fork.options.forEach(function (o) { q.push(o.nextId); });
+    }
+    const lms = allLms.filter(function (l) { return activeSet[l.id]; });
+    function pt(lm) {
+      const mx = useUS ? (lm.usX || lm.mapX) : lm.mapX;
+      const my = useUS ? (lm.usY || lm.mapY) : lm.mapY;
+      return { x: mx * w, y: my * h };
+    }
 
     ctx.textBaseline = "middle";
     ctx.textAlign = "center";
-    ctx.font = "bold 11px sans-serif";
-    ctx.fillStyle = "rgba(43, 51, 33, 0.72)";
-    Object.keys(window.MAINE_DATA.MAP_STATES).forEach(function (ab) {
-      const p = window.MAINE_DATA.MAP_STATES[ab];
-      ctx.fillText(ab, p[0] * w, p[1] * h);
-    });
-    const canada = projectMap(-74.5,47.3);
-    ctx.fillStyle = "#e0dcc6";
-    ctx.fillText("CANADA", canada.x*w, canada.y*h);
-    ctx.font = "italic 19px Georgia, serif";
-    ctx.fillStyle = "rgba(220, 229, 218, 0.72)";
-    ctx.fillText("ATLANTIC OCEAN", w*0.73, h*0.77);
+    if (!useUS) {
+      ctx.font = "bold 11px sans-serif";
+      ctx.fillStyle = "rgba(43, 51, 33, 0.72)";
+      Object.keys(window.MAINE_DATA.MAP_STATES).forEach(function (ab) {
+        const p = window.MAINE_DATA.MAP_STATES[ab];
+        ctx.fillText(ab, p[0] * w, p[1] * h);
+      });
+      const canada = projectMap(-74.5,47.3);
+      ctx.fillStyle = "#e0dcc6";
+      ctx.fillText("CANADA", canada.x*w, canada.y*h);
+      ctx.font = "italic 19px Georgia, serif";
+      ctx.fillStyle = "rgba(220, 229, 218, 0.72)";
+      ctx.fillText("ATLANTIC OCEAN", w*0.73, h*0.77);
+    } else {
+      ctx.font = "italic 16px Georgia, serif";
+      ctx.fillStyle = "rgba(220, 229, 218, 0.65)";
+      ctx.fillText("PACIFIC", w * 0.08, h * 0.76);
+      ctx.fillText("GULF OF MEXICO", w * 0.57, h * 0.88);
+      ctx.fillText("ATLANTIC", w * 0.90, h * 0.68);
+    }
 
     function route(from, to) {
       const pts = [pt(from)];
-      (MAP_VIA[from.id + "->" + to.id] || []).forEach(function (v) {
-        const p = projectMap(v[0], v[1]);
-        pts.push({ x: p.x*w, y: p.y*h });
-      });
+      if (!useUS) {
+        (MAP_VIA[from.id + "->" + to.id] || []).forEach(function (v) {
+          const p = projectMap(v[0], v[1]);
+          pts.push({ x: p.x*w, y: p.y*h });
+        });
+      }
       pts.push(pt(to));
       return pts;
     }
