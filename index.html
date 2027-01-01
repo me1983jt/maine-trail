@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#161b1f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>North of Portland: Maine Trail</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="rotate-hint" class="rotate-hint" aria-hidden="true">
+    <div class="rotate-card">
+      <div class="rotate-icon">↻</div>
+      <h2>Rotate to Landscape</h2>
+      <p>North of Portland is built for wide landscape play.</p>
+      <button id="btn-rotate-fs" class="btn btn-amber" type="button">Enter Landscape Fullscreen</button>
+    </div>
+  </div>
+
+  <!-- TITLE SCREEN -->
+  <section id="screen-title" class="screen screen-active">
+    <canvas id="title-canvas" class="title-canvas" width="960" height="432"></canvas>
+    <div class="title-overlay">
+      <div class="title-header">
+        <div class="title-badge">POST-COLLAPSE MAINE &bull; I-95 NORTH</div>
+        <h1>NORTH OF PORTLAND</h1>
+        <p class="title-sub">A Maine Frozen-Wasteland Trail Survival Game</p>
+      </div>
+      <div class="title-actions">
+        <button id="btn-new-game" class="btn btn-amber btn-lg" type="button">New Caravan</button>
+        <button id="btn-continue-save" class="btn btn-steel btn-lg hidden" type="button">Continue Saved Run</button>
+        <button id="btn-title-guide" class="btn btn-journal btn-lg" type="button">Field Guide</button>
+        <button id="btn-title-fs" class="btn btn-steel btn-lg" type="button">Fullscreen</button>
+      </div>
+      <div id="title-highscore" class="title-footer">Offline &bull; Landscape &bull; No Ads</div>
+    </div>
+  </section>
+
+  <!-- SETUP WIZARD (Profession -> Party -> Month) -->
+  <section id="screen-setup" class="screen">
+    <div class="setup-shell">
+      <header class="top-strip">
+        <div class="strip-title">CARAVAN PREPARATION &mdash; PORTLAND RUINS</div>
+        <div class="strip-actions">
+          <button id="btn-setup-back" class="btn btn-steel btn-sm" type="button">Back</button>
+          <button class="btn btn-steel btn-sm btn-fs-toggle" type="button">Fullscreen</button>
+        </div>
+      </header>
+      <div id="setup-body" class="setup-body journal-panel"></div>
+      <footer class="setup-footer">
+        <div id="setup-step-label" class="step-label">Step 1 of 3</div>
+        <button id="btn-setup-next" class="btn btn-amber" type="button">Next &rarr;</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- MAIN GAME HUD (1992 Deluxe-inspired Landscape Layout) -->
+  <section id="screen-game" class="screen">
+    <div class="hud-root">
+      <!-- LEFT ICON COLUMN -->
+      <aside class="icon-col icon-col-left" aria-label="Primary Controls">
+        <button class="hud-icon-btn" data-action="map" type="button">
+          <span class="ico" id="ico-map"></span>
+          <span>Map</span>
+        </button>
+        <button class="hud-icon-btn" data-action="guide" type="button">
+          <span class="ico" id="ico-guide"></span>
+          <span>Guide</span>
+        </button>
+        <button class="hud-icon-btn" data-action="status" type="button">
+          <span class="ico" id="ico-status"></span>
+          <span>Status</span>
+        </button>
+        <button class="hud-icon-btn" data-action="rations" type="button">
+          <span class="ico" id="ico-rations"></span>
+          <span>Rations</span>
+        </button>
+        <button class="hud-icon-btn" data-action="trade" type="button">
+          <span class="ico" id="ico-trade"></span>
+          <span>Buy/Trade</span>
+        </button>
+      </aside>
+
+      <!-- CENTER PLAY AREA -->
+      <main class="hud-center">
+        <!-- TOP BAR -->
+        <header class="hud-topbar">
+          <div class="topbar-left">
+            <span id="hud-location-name" class="loc-pill">Portland Ruins</span>
+            <span id="hud-chips" class="chips-pill">0 Chips</span>
+          </div>
+          <div class="topbar-right">
+            <button id="btn-sound-toggle" class="btn btn-steel btn-xs" type="button">SFX: On</button>
+            <button id="btn-hud-fs" class="btn btn-steel btn-xs btn-fs-toggle" type="button">Fullscreen</button>
+          </div>
+        </header>
+
+        <!-- MIDDLE SPLIT: CANVAS VIEWPORT + JOURNAL/LOG PANEL -->
+        <div class="hud-middle">
+          <div class="scene-frame">
+            <canvas id="travel-canvas" width="640" height="240"></canvas>
+            <div id="scene-banner" class="scene-banner hidden"></div>
+          </div>
+
+          <div class="journal-stack">
+            <div class="journal-panel info-panel">
+              <div class="info-head">
+                <span id="info-title" class="info-title">FIELD JOURNAL</span>
+                <div id="info-pager" class="info-pager hidden">
+                  <button id="btn-info-prev" class="btn btn-journal btn-xs" type="button">&larr; Prev</button>
+                  <span id="info-page-num" class="page-num">1/1</span>
+                  <button id="btn-info-next" class="btn btn-journal btn-xs" type="button">Next &rarr;</button>
+                </div>
+              </div>
+              <div id="info-body" class="info-body"></div>
+            </div>
+
+            <div class="log-panel">
+              <div class="log-head">TRAVEL LOG</div>
+              <div id="travel-log" class="travel-log"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- BOTTOM DELUXE STATUS STRIP (Conditions | Distance | Rig + Continue/Options) -->
+        <footer class="hud-bottom">
+          <div class="stat-block">
+            <div class="stat-head">CONDITIONS</div>
+            <div class="stat-row"><span>Date</span><strong id="st-date">Mar 1, 2049</strong></div>
+            <div class="stat-row"><span>Weather</span><strong id="st-weather">Clear Frost</strong></div>
+            <div class="stat-row"><span>Temp</span><strong id="st-temp">22&deg;F</strong></div>
+          </div>
+
+          <div class="stat-block">
+            <div class="stat-head">DISTANCE</div>
+            <div class="stat-row"><span>Next</span><strong id="st-next-name">Freeport</strong></div>
+            <div class="stat-row"><span>To Go</span><strong id="st-to-go">18 mi</strong></div>
+            <div class="stat-row"><span>Traveled</span><strong id="st-traveled">0 mi</strong></div>
+          </div>
+
+          <div class="stat-block">
+            <div class="stat-head">IRON SLED</div>
+            <div class="stat-row"><span>Pace / Rat</span><strong id="st-pace-rat">Steady / Fill</strong></div>
+            <div class="stat-row"><span>Food / Fuel</span><strong id="st-food-fuel">0 lb / 0 g</strong></div>
+            <div class="stat-row"><span>Health</span><strong id="st-health">Good (5/5)</strong></div>
+          </div>
+
+          <div class="action-block">
+            <button id="btn-continue" class="btn btn-amber btn-continue" type="button">Continue</button>
+            <button id="btn-options" class="btn btn-steel btn-options" type="button">Options</button>
+          </div>
+        </footer>
+      </main>
+
+      <!-- RIGHT ICON COLUMN -->
+      <aside class="icon-col icon-col-right" aria-label="Trail Actions">
+        <button class="hud-icon-btn" data-action="talk" type="button">
+          <span class="ico" id="ico-talk"></span>
+          <span>Talk</span>
+        </button>
+        <button class="hud-icon-btn" data-action="rest" type="button">
+          <span class="ico" id="ico-rest"></span>
+          <span>Rest</span>
+        </button>
+        <button class="hud-icon-btn" data-action="pace" type="button">
+          <span class="ico" id="ico-pace"></span>
+          <span>Pace</span>
+        </button>
+        <button class="hud-icon-btn" data-action="hunt" type="button">
+          <span class="ico" id="ico-hunt"></span>
+          <span>Hunt</span>
+        </button>
+        <button class="hud-icon-btn" data-action="heal" type="button">
+          <span class="ico" id="ico-heal"></span>
+          <span>Med/Fix</span>
+        </button>
+      </aside>
+    </div>
+  </section>
+
+  <!-- MODAL OVERLAY (Store, River Crossing, Hunting Minigame, Random Events, Tombstone, Options, End Score) -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div id="modal-card" class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-title">OUTPOST</h2>
+        <button id="btn-modal-close" class="btn btn-steel btn-xs hidden" type="button">Close</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-actions" class="modal-actions"></div>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
