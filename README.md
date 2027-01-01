@@ -1,6 +1,6 @@
 # The Long Road North: Maine Trail (v4)
 
-An offline, landscape-only, 1992 VGA-style post-apocalyptic East Coast trail survival game built in vanilla HTML5, CSS, and JavaScript.
+An offline, landscape-only, hand-painted, high-resolution post-apocalyptic East Coast trail survival game built in vanilla HTML5, CSS, and JavaScript.
 
 ## Play
 Open `index.html` directly in any browser (desktop, tablet, or phone — works 100% offline via `file://`, no ads, no analytics, no CDN).
@@ -23,7 +23,7 @@ The bundled offline map is derived from Natural Earth (https://www.naturalearthd
 - **Fuel Scavenging**: Regional salvage ratings (Rich / Fair / Poor / Barren) with a 1-day Scavenge Fuel action.
 - **Walk-and-Aim Hunting & St. John River Rapids Finale**: Keyboard + touch D-pad/FIRE hunting using original Frozen Wasteland sprites, plus raft steering down the St. John River (or overland portage).
 - **Persistent Tombstones & Top Ten High Scores**: Saved in `localStorage` across runs.
-- **1992 VGA Art + Frozen Wasteland Assets**: Reuses original 32-bit RGBA art from Justin Thompson's *Maine: Frozen Wasteland* (`backgrnd-16x9`, `nature-vehicles`, `critters/*/png32`, `worldmap`, and olive-drab/dark-wood `intrface` HUD styling), downscaled and quantized to lean 320x200 VGA PNGs.
+- **Painted Art Overhaul**: Replace all low-resolution VGA scene assets with original high-resolution painted artwork consistent with the Maine Frozen Wasteland visual style. Keep the olive-drab, dark-wood, brass, and parchment interface palette. Gameplay, route data, events, and offline operation remain unchanged during the art-only overhaul.
 
 ## Install on Linux Mint
 
