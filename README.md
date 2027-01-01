@@ -1,12 +1,20 @@
-# The Long Road North: Maine Trail (v3)
+# The Long Road North: Maine Trail (v4)
 
 An offline, landscape-only, 1992 VGA-style post-apocalyptic East Coast trail survival game built in vanilla HTML5, CSS, and JavaScript.
 
 ## Play
 Open `index.html` directly in any browser (desktop, tablet, or phone — works 100% offline via `file://`, no ads, no analytics, no CDN).
 
-## What's New in v3
-- **2,000-Mile East Coast Route (Miami Ruins -> Fort Kent Safe Haven, ME)**: 19 landmarks across FL, GA, SC, VA, DC, MD, PA, NY, CT, MA, and ME with real approximate I-95/US-1 mileages (~4–4.5 month trek).
+## What's New in v4
+- **Eastern United States map**: Landmarks at their real locations, approximate I-95/US-1 and inland routes, dashed forks, blue river crossings, highlighted traveled route, and current position.
+- **Two hunting styles**: Choose **Walk & Shoot** or **Classic '92 Crosshair** on the first hunt or in Options. The choice is saved on this device. In Classic '92, animals run across a wide scene at different depths; click with the mouse, or tap / drag and release on a touch screen, to shoot at the crosshair. Both styles share ammunition, timer, carry limit, and animals.
+- **Regional scenery**: Southern palm marshes, mid-Atlantic bare hardwoods and ruins, and snowy Maine pines for highway travel and both hunting styles.
+
+## Map data
+The bundled offline map is derived from Natural Earth (https://www.naturalearthdata.com/), public-domain cartographic data: 1:10m Admin 1 - States, Provinces, and 1:50m Rivers + Lake Centerlines. No network connection is needed.
+
+## Introduced in v3
+- **2,000-Mile East Coast Route (Miami Ruins -> Fort Kent Safe Haven, ME)**: 22 landmarks across FL, GA, SC, VA, DC, MD, PA, NY, CT, MA, and ME with real approximate I-95/US-1 mileages (~4–4.5 month trek).
 - **3 Route Forks**:
   1. **Savannah River**: Coastal Charleston Seawall (+20 mi, store & paved road) vs. Inland Pee Dee Swamps (shorter, rich hunting & salvage, swamp fever risk).
   2. **Philadelphia Rail Yard**: Direct NYC / Hudson Crossing (shorter, steep ferry & heavy river) vs. Newburgh Highlands Bypass (+45 mi, calmer narrows).

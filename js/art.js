@@ -41,7 +41,7 @@ window.MAINE_ART = (function () {
       if (el) el.innerHTML = ICONS[k];
     });
     // Preload core sprites
-    ["title.png", "travel-sky.png", "travel-pines.png", "spr-rig.png", "spr-compass.png", "spr-goose.png"].forEach(img);
+    ["map-east-v4.png", "travel-south-v4.png", "travel-mid-v4.png", "title.png", "travel-sky.png", "travel-pines.png", "spr-rig.png", "spr-compass.png", "spr-goose.png"].forEach(img);
   }
 
   function drawRigSprite(ctx, x, y, tick, moving, hasFuel, snowing) {
@@ -157,42 +157,35 @@ window.MAINE_ART = (function () {
         ctx.drawImage(goose, w * 0.22 + 48, h * 0.80 - 4, 24, 19);
       }
     } else {
-      // On the highway -> parallax VGA sky + latitude-tinted treeline + scrolling cracked I-95 road + Iron Sled
+      // Regional highway backdrop; mirrored tiles avoid visible seams.
       const scroll = state.traveling ? tick * 2.1 : state.miles * 4;
-      if (!drawCover(ctx, img("travel-sky.png"), w, h)) {
-        ctx.fillStyle = "#48606d";
-        ctx.fillRect(0, 0, w, h * 0.56);
-      }
-      // Warm southern tint below 36N, crisp autumn 36-42N, icy blue north of 42N
-      if (lat < 35) {
-        ctx.fillStyle = "rgba(218, 152, 72, 0.22)";
-        ctx.fillRect(0, 0, w, h * 0.58);
-      } else if (lat < 41.5) {
-        ctx.fillStyle = "rgba(165, 118, 62, 0.14)";
-        ctx.fillRect(0, 0, w, h * 0.58);
-      }
-
-      // Scrolling treeline strip
-      const pines = img("travel-pines.png");
-      if (ready(pines)) {
-        const ph = Math.round(h * 0.62);
-        const pw = Math.round(ph * (pines.naturalWidth / pines.naturalHeight));
-        const ox = -((scroll * 0.45) % pw);
-        for (let x = ox - pw; x < w + pw; x += pw) {
-          ctx.drawImage(pines, Math.floor(x), 0, pw + 1, ph);
-        }
-        if (lat < 36) {
-          ctx.fillStyle = "rgba(180, 148, 70, 0.26)";
-          ctx.fillRect(0, 0, w, ph);
-        } else if (lat < 41.5) {
-          ctx.fillStyle = "rgba(145, 110, 62, 0.14)";
-          ctx.fillRect(0, 0, w, ph);
+      const region = window.MAINE_DATA.region(lat);
+      const backdrop = img(region === "south" ? "travel-south-v4.png" : (region === "mid" ? "travel-mid-v4.png" : "travel-pines.png"));
+      ctx.fillStyle = region === "south" ? "#5a9eb5" : (region === "mid" ? "#9b9584" : "#8fa8b5");
+      ctx.fillRect(0, 0, w, h * 0.7);
+      if (ready(backdrop)) {
+        const ph = Math.round(h * (region === "north" ? 0.62 : 0.72));
+        const pw = Math.round(ph * (backdrop.naturalWidth / backdrop.naturalHeight));
+        const distance = scroll * 0.45;
+        const first = Math.floor(distance / pw);
+        const offset = -(distance % pw);
+        for (let n = -1; offset + n * pw < w; n++) {
+          const x = Math.floor(offset + n * pw);
+          if (region !== "north" && ((first + n) % 2 !== 0)) {
+            ctx.save();
+            ctx.translate(x + pw + 1, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(backdrop, 0, 0, pw + 1, ph);
+            ctx.restore();
+          } else {
+            ctx.drawImage(backdrop, x, 0, pw + 1, ph);
+          }
         }
       }
 
       // Ground & Highway
-      const snowyGround = lat >= 41.5 || weather.snow > 0.25 || state.temp <= 32;
-      ctx.fillStyle = snowyGround ? "#cfdbe0" : (lat < 34 ? "#6b7346" : "#6a6347");
+      const snowyGround = lat >= 43;
+      ctx.fillStyle = snowyGround ? "#cfdbe0" : (lat < 36 ? "#788747" : "#79694b");
       ctx.fillRect(0, h * 0.58, w, h * 0.42);
 
       // Asphalt highway band
@@ -267,168 +260,231 @@ window.MAINE_ART = (function () {
     ctx.fillText("MILE " + Math.round(state.miles) + " / " + window.MAINE_DATA.TOTAL_MILES, w - 125, h - 10);
   }
 
+  // Intermediate points follow the approximate I-95, US-1 and inland corridors.
+  const MAP_VIA = {
+    "miami->jacksonville": [[-80.27,26.93],[-80.40,27.64],[-80.76,28.50],[-81.06,29.28],[-81.38,29.90]],
+    "jacksonville->savannah": [[-81.66,30.75],[-81.52,31.18],[-81.35,31.66]],
+    "savannah->charleston": [[-80.68,32.46]],
+    "savannah->peedee": [[-80.75,32.65],[-80.02,33.23]],
+    "charleston->richmond": [[-79.76,33.84],[-79.76,34.20],[-79.05,34.96],[-78.56,35.48],[-77.80,35.94],[-77.40,36.73]],
+    "peedee->richmond": [[-79.05,34.96],[-78.56,35.48],[-77.80,35.94],[-77.40,36.73]],
+    "richmond->dc": [[-77.46,38.30],[-77.31,38.75]],
+    "dc->susquehanna": [[-76.62,39.29]],
+    "susquehanna->philly": [[-75.55,39.75]],
+    "philly->nyc": [[-74.76,40.30],[-74.40,40.50],[-74.17,40.74]],
+    "philly->newburgh": [[-75.40,40.50],[-74.90,40.95],[-74.35,41.25]],
+    "nyc->newhaven": [[-73.54,41.03],[-73.19,41.18]],
+    "newburgh->newhaven": [[-73.65,41.45],[-73.30,41.35]],
+    "newhaven->boston": [[-72.10,41.45],[-71.83,41.58],[-71.41,41.82],[-71.16,42.08]],
+    "kittery->portland": [[-70.65,43.49]],
+    "augusta->bangor": [[-69.63,44.55]],
+    "portland->rockland": [[-69.96,43.91],[-69.58,43.95]],
+    "rockland->bangor": [[-69.11,44.43]],
+    "houlton->presque_isle": [[-67.84,46.35]],
+    "presque_isle->fort_kent": [[-68.33,46.91]]
+  };
+  const MAP_FORK_EDGES = ["savannah","charleston","peedee","philly","nyc","newburgh","portland","augusta","rockland"];
+
+  function projectMap(lon, lat) {
+    const W = 448, H = 400;
+    const k = Math.cos(36.5 * Math.PI / 180);
+    const scale = (H - 12) / (47.9 - 24.5);
+    return { x: ((lon + 77) * k * scale + W * 0.5) / W, y: ((47.9 - lat) * scale + 6) / H };
+  }
+
   function renderEastCoastMap(canvas, state) {
     if (!canvas || !state) return;
     const ctx = canvas.getContext("2d");
     const w = canvas.width, h = canvas.height;
+    ctx.save();
     ctx.imageSmoothingEnabled = false;
-
-    // Ocean & Olive/Parchment East Coast stylized map
-    const sea = ctx.createLinearGradient(0, 0, w, h);
-    sea.addColorStop(0, "#1d3038");
-    sea.addColorStop(1, "#142228");
-    ctx.fillStyle = sea;
+    ctx.fillStyle = "#264b5b";
     ctx.fillRect(0, 0, w, h);
-
-    // Subtle grid lines
-    ctx.strokeStyle = "rgba(184, 139, 68, 0.14)";
-    ctx.lineWidth = 1;
-    for (let x = 40; x < w; x += 60) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    const base = img("map-east-v4.png");
+    if (ready(base)) {
+      ctx.drawImage(base, 0, 0, w, h);
+    } else {
+      base.addEventListener("load", function () {
+        if (document.body.contains(canvas)) renderEastCoastMap(canvas, state);
+      }, { once: true });
     }
-    for (let y = 30; y < h; y += 50) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-    }
-
-    // Stylized East Coast landmass polygon (FL up through Maine)
-    ctx.fillStyle = "#3a4632";
-    ctx.strokeStyle = "#8a7a54";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(w * 0.90, 0);
-    ctx.lineTo(w * 0.91, h * 0.08);
-    ctx.lineTo(w * 0.86, h * 0.18);
-    ctx.lineTo(w * 0.77, h * 0.25);
-    ctx.lineTo(w * 0.73, h * 0.31);
-    ctx.lineTo(w * 0.64, h * 0.37);
-    ctx.lineTo(w * 0.56, h * 0.42);
-    ctx.lineTo(w * 0.49, h * 0.50);
-    ctx.lineTo(w * 0.45, h * 0.59);
-    ctx.lineTo(w * 0.39, h * 0.67);
-    ctx.lineTo(w * 0.31, h * 0.74);
-    ctx.lineTo(w * 0.29, h * 0.88);
-    ctx.lineTo(w * 0.24, h * 0.95);
-    ctx.lineTo(w * 0.19, h * 0.92);
-    ctx.lineTo(w * 0.18, h * 0.78);
-    ctx.lineTo(0, h * 0.74);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Northern Maine snow-cap highlight (matching Frozen Wasteland worldmap vibe!)
-    ctx.fillStyle = "rgba(218, 232, 238, 0.22)";
-    ctx.beginPath();
-    ctx.moveTo(w * 0.69, h * 0.27);
-    ctx.lineTo(w * 0.74, 0);
-    ctx.lineTo(w * 0.90, 0);
-    ctx.lineTo(w * 0.91, h * 0.08);
-    ctx.lineTo(w * 0.86, h * 0.18);
-    ctx.lineTo(w * 0.77, h * 0.25);
-    ctx.closePath();
-    ctx.fill();
 
     const lms = window.MAINE_DATA.LANDMARKS;
     const byId = {};
     lms.forEach(function (l) { byId[l.id] = l; });
+    function pt(lm) { return { x: lm.mapX * w, y: lm.mapY * h }; }
 
-    function pt(lm) {
-      return { x: lm.mapX * w, y: 20 + lm.mapY * (h - 36) };
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    ctx.font = "bold 11px sans-serif";
+    ctx.fillStyle = "rgba(43, 51, 33, 0.72)";
+    Object.keys(window.MAINE_DATA.MAP_STATES).forEach(function (ab) {
+      const p = window.MAINE_DATA.MAP_STATES[ab];
+      ctx.fillText(ab, p[0] * w, p[1] * h);
+    });
+    const canada = projectMap(-74.5,47.3);
+    ctx.fillStyle = "#e0dcc6";
+    ctx.fillText("CANADA", canada.x*w, canada.y*h);
+    ctx.font = "italic 19px Georgia, serif";
+    ctx.fillStyle = "rgba(220, 229, 218, 0.72)";
+    ctx.fillText("ATLANTIC OCEAN", w*0.73, h*0.77);
+
+    function route(from, to) {
+      const pts = [pt(from)];
+      (MAP_VIA[from.id + "->" + to.id] || []).forEach(function (v) {
+        const p = projectMap(v[0], v[1]);
+        pts.push({ x: p.x*w, y: p.y*h });
+      });
+      pts.push(pt(to));
+      return pts;
+    }
+    function partial(pts, frac) {
+      let total = 0;
+      for (let i=1;i<pts.length;i++) total += Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);
+      let remain = total*frac;
+      const out = [pts[0]];
+      for (let i=1;i<pts.length;i++) {
+        const a=pts[i-1], b=pts[i];
+        const len=Math.hypot(b.x-a.x,b.y-a.y);
+        if (remain >= len) { out.push(b); remain -= len; }
+        else {
+          const t=len ? remain/len : 0;
+          out.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+          return out;
+        }
+      }
+      return out;
+    }
+    function stroke(pts,color,width,dash) {
+      if (pts.length<2) return;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x,pts[0].y);
+      for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x,pts[i].y);
+      ctx.strokeStyle=color; ctx.lineWidth=width;
+      ctx.setLineDash(dash || []);
+      ctx.lineJoin="round"; ctx.lineCap="round";
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
 
-    // Draw all route edges (solid for visited, dashed for unvisited/branches)
-    const visited = state.visitedIds || ["miami"];
-    lms.forEach(function (lm) {
-      const p1 = pt(lm);
-      const targets = [];
-      if (lm.nextId) targets.push(lm.nextId);
-      if (lm.fork && lm.fork.options) {
-        lm.fork.options.forEach(function (o) { targets.push(o.nextId); });
-      }
-      targets.forEach(function (tid) {
-        const t = byId[tid];
-        if (!t) return;
-        const p2 = pt(t);
-        const bothVisited = visited.indexOf(lm.id) !== -1 && visited.indexOf(t.id) !== -1;
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(p1.x, p1.y);
-        ctx.lineTo(p2.x, p2.y);
-        if (bothVisited) {
-          ctx.strokeStyle = "#f0ae4a";
-          ctx.lineWidth = 3;
-          ctx.setLineDash([]);
-        } else {
-          ctx.strokeStyle = "rgba(235, 224, 196, 0.45)";
-          ctx.lineWidth = 1.6;
-          ctx.setLineDash([4, 4]);
-        }
-        ctx.stroke();
-        ctx.restore();
+    const visited=state.visitedIds || ["miami"];
+    const edges=[];
+    lms.forEach(function(lm) {
+      const targets=lm.fork ? lm.fork.options.map(function(o){return o.nextId;}) : (lm.nextId ? [lm.nextId] : []);
+      targets.forEach(function(tid){
+        const t=byId[tid];
+        if(!t) return;
+        edges.push({from:lm,to:t,pts:route(lm,t),fork:MAP_FORK_EDGES.indexOf(lm.id)!==-1,
+          done:visited.indexOf(lm.id)!==-1 && visited.indexOf(t.id)!==-1});
       });
     });
-
-    // Draw landmark pins & labels
-    lms.forEach(function (lm) {
-      const p = pt(lm);
-      const isCur = lm.id === state.currentLandmarkId;
-      const isVis = visited.indexOf(lm.id) !== -1;
-
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, isCur ? 6 : (lm.type === "fork" || lm.type === "finish" || lm.type === "start" ? 4.5 : 3.5), 0, Math.PI * 2);
-      ctx.fillStyle = isCur ? "#ffcf5c" : (isVis ? "#d9932e" : (lm.type === "river" ? "#6ec0e6" : "#dfd5bc"));
-      ctx.fill();
-      ctx.strokeStyle = "#1b160e";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      // Label key landmarks without overlap
-      const showLabel = isCur || ["miami", "jacksonville", "savannah", "charleston", "peedee", "richmond", "dc", "philly", "nyc", "newburgh", "boston", "portland", "rockland", "bangor", "houlton", "fort_kent"].indexOf(lm.id) !== -1;
-      if (showLabel) {
-        const leftSide = ["peedee", "newburgh", "augusta", "presque_isle", "fort_kent", "miami", "dc"].indexOf(lm.id) !== -1;
-        ctx.font = isCur ? "bold 11px sans-serif" : "10px sans-serif";
-        ctx.fillStyle = isCur ? "#ffe596" : "#ece4ce";
-        ctx.textAlign = leftSide ? "right" : "left";
-        ctx.fillText(lm.shortName, p.x + (leftSide ? -8 : 8), p.y + 3);
+    edges.forEach(function(e){
+      if(e.done) return;
+      if(e.fork) {
+        stroke(e.pts,"rgba(30,40,30,0.65)",3.5,[6,5]);
+        stroke(e.pts,"#e8c7f2",2.2,[6,5]);
+      } else {
+        stroke(e.pts,"#302f24",3.8);
+        stroke(e.pts,"#f0e6c5",2.1);
       }
     });
-    ctx.textAlign = "left";
+    edges.forEach(function(e){
+      if(!e.done) return;
+      stroke(e.pts,"#30291b",5.5);
+      stroke(e.pts,"#ffbd43",3.3,e.fork ? [9,3] : []);
+    });
 
-    // Current interpolated position marker if traveling between landmarks
-    if (!state.atLandmark && state.nextLandmarkId && byId[state.currentLandmarkId] && byId[state.nextLandmarkId]) {
-      const a = pt(byId[state.currentLandmarkId]);
-      const b = pt(byId[state.nextLandmarkId]);
-      const legTotal = Math.max(1, state.legTotalMiles || 50);
-      const frac = Math.max(0, Math.min(1, (state.legTraveled || 0) / legTotal));
-      const rx = a.x + (b.x - a.x) * frac;
-      const ry = a.y + (b.y - a.y) * frac;
-      ctx.fillStyle = "#ff5c45";
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(rx, ry, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+    const cur=byId[state.currentLandmarkId] || lms[0];
+    let current=pt(cur);
+    if(!state.atLandmark && state.nextLandmarkId && byId[state.nextLandmarkId]) {
+      const frac=Math.max(0,Math.min(1,(state.legTraveled || 0)/Math.max(1,state.legTotalMiles || 50)));
+      const done=partial(route(cur,byId[state.nextLandmarkId]),frac);
+      stroke(done,"#30291b",5.5);
+      stroke(done,"#ffbd43",3.3);
+      current=done[done.length-1];
     }
 
-    // Compass rose from Frozen Wasteland worldmap pack!
-    const comp = img("spr-compass.png");
-    if (ready(comp)) {
-      ctx.drawImage(comp, w - 76, h - 76, 64, 64);
-    }
+    // Blue river marks at every crossing, including fork towns with rivers.
+    lms.forEach(function(lm){
+      const p=pt(lm);
+      if(lm.river) {
+        ctx.strokeStyle="#e5f3f5"; ctx.lineWidth=6;
+        ctx.beginPath();
+        ctx.moveTo(p.x-7,p.y+1); ctx.lineTo(p.x-3,p.y-2); ctx.lineTo(p.x+2,p.y+1); ctx.lineTo(p.x+7,p.y-2);
+        ctx.stroke();
+        ctx.strokeStyle="#168de0"; ctx.lineWidth=3.5; ctx.stroke();
+        ctx.fillStyle="#168de0"; ctx.strokeStyle="#102e43"; ctx.lineWidth=1.2;
+        ctx.beginPath(); ctx.arc(p.x,p.y,3.8,0,Math.PI*2); ctx.fill(); ctx.stroke();
+      } else {
+        const special=lm.type==="fork" || lm.type==="finish" || lm.type==="start";
+        const r=special ? 4.5 : 3.2;
+        ctx.fillStyle=visited.indexOf(lm.id)!==-1 ? "#ffbd43" : "#fff1ce";
+        ctx.strokeStyle="#211d14"; ctx.lineWidth=1.4;
+        ctx.beginPath();
+        if(special) {
+          ctx.moveTo(p.x,p.y-r);ctx.lineTo(p.x+r,p.y);ctx.lineTo(p.x,p.y+r);ctx.lineTo(p.x-r,p.y);ctx.closePath();
+        } else ctx.arc(p.x,p.y,r,0,Math.PI*2);
+        ctx.fill();ctx.stroke();
+      }
+    });
 
-    // Map Legend
-    ctx.fillStyle = "rgba(22, 27, 20, 0.85)";
-    ctx.fillRect(10, 10, 206, 62);
-    ctx.strokeStyle = "#b88b44";
-    ctx.strokeRect(10, 10, 206, 62);
-    ctx.fillStyle = "#f2d28b";
-    ctx.font = "bold 12px sans-serif";
-    ctx.fillText("EAST COAST ROUTE (2,000 MI)", 18, 28);
-    ctx.fillStyle = "#e6dec8";
-    ctx.font = "11px sans-serif";
-    ctx.fillText("Traveled: " + Math.round(state.miles) + " mi", 18, 45);
-    ctx.fillText("3 Forks: Savannah, Philly, Portland", 18, 61);
+    // Place labels without covering other labels or landmarks.
+    const occupied=[];
+    const markerBoxes=lms.map(function(lm){const p=pt(lm);return {x:p.x-8,y:p.y-6,w:16,h:12};});
+    markerBoxes.push({x:current.x-13,y:current.y-13,w:26,h:26});
+    function overlap(a,b) {
+      return a.x<b.x+b.w+2 && a.x+a.w+2>b.x && a.y<b.y+b.h+2 && a.y+a.h+2>b.y;
+    }
+    const ordered=lms.slice().reverse().sort(function(a,b){
+      return (b.id===cur.id ? 1:0)-(a.id===cur.id ? 1:0);
+    });
+    ctx.textAlign="left";
+    ordered.forEach(function(lm){
+      const p=pt(lm);
+      const active=lm.id===cur.id;
+      ctx.font=(active ? "bold " : "")+"15px sans-serif";
+      const text=lm.shortName;
+      const tw=ctx.measureText(text).width;
+      let best=null;
+      [0,14,28,44,62,82,104].forEach(function(extra){
+        [[1,0],[-1,0],[1,-1],[1,1],[-1,-1],[-1,1],[0,-1],[0,1]].forEach(function(dir,idx){
+          const dx=dir[0],dy=dir[1];
+          let x, y=p.y-7+dy*(15+extra);
+          if(dx===1) x=p.x+10+extra;
+          else if(dx===-1) x=p.x-10-extra-tw;
+          else x=p.x-tw/2;
+          if(dx!==0 && dy!==0) x=dx>0 ? p.x+12+extra*0.65 : p.x-12-extra*0.65-tw;
+          const box={x:x-2,y:y-1,w:tw+4,h:16};
+          if(box.x<3 || box.y<3 || box.x+box.w>w-3 || box.y+box.h>h-3) return;
+          let score=extra*1.2+idx*0.7+(dy!==0 ? 4:0);
+          occupied.forEach(function(o){if(overlap(box,o)) score+=1000;});
+          markerBoxes.forEach(function(o){if(overlap(box,o)) score+=300;});
+          if(!best || score<best.score) best={x:x,y:y,box:box,score:score,extra:extra};
+        });
+      });
+      if(!best) return;
+      occupied.push(best.box);
+      if(best.extra>0) {
+        const lx=Math.max(best.box.x,Math.min(p.x,best.box.x+best.box.w));
+        const ly=Math.max(best.box.y,Math.min(p.y,best.box.y+best.box.h));
+        stroke([p,{x:lx,y:ly}],"rgba(235,230,207,0.72)",1);
+      }
+      ctx.lineWidth=4;ctx.lineJoin="round";ctx.strokeStyle="rgba(22,32,28,0.92)";
+      ctx.strokeText(text,best.x,best.y+7);
+      ctx.fillStyle=active ? "#ffe080" : "#fff7df";
+      ctx.fillText(text,best.x,best.y+7);
+    });
+
+    // Current position marker.
+    ctx.beginPath();ctx.arc(current.x,current.y,9,0,Math.PI*2);
+    ctx.fillStyle="#fff6dc";ctx.fill();
+    ctx.strokeStyle="#211b12";ctx.lineWidth=2;ctx.stroke();
+    ctx.beginPath();ctx.arc(current.x,current.y,5.5,0,Math.PI*2);
+    ctx.fillStyle="#d53d2e";ctx.fill();
+
+    const comp=img("spr-compass.png");
+    if(ready(comp)) ctx.drawImage(comp,w-72,h-72,56,56);
+    ctx.restore();
   }
 
   return {

@@ -1,5 +1,12 @@
 /* The Long Road North: Maine Trail (v3) — 2,000-Mile East Coast Route, 3 Forks, Original Settlers */
 window.MAINE_DATA = {
+  // Natural Earth 10m boundaries, baked offline into assets/map-east-v4.png.
+  region: function (lat) {
+    if (lat < 36) return "south";
+    if (lat < 43) return "mid";
+    return "north";
+  },
+  MAP_STATES: {"MI":[0.27658,0.13384],"OH":[0.33019,0.32791],"PA":[0.4787,0.29463],"NY":[0.52709,0.22186],"VT":[0.62534,0.18284],"NH":[0.66245,0.17448],"ME":[0.73293,0.12383],"AL":[0.2107,0.64974],"FL":[0.3607,0.83687],"GA":[0.31382,0.6456],"SC":[0.39391,0.60656],"NC":[0.39824,0.54001],"VA":[0.45642,0.42555],"MD":[0.50774,0.39088],"NJ":[0.57796,0.3364],"MA":[0.64607,0.25161],"KY":[0.26983,0.43282],"TN":[0.22229,0.51481],"WV":[0.40201,0.38693],"IN":[0.22716,0.31927]},
   CURRENCY: "Chips",
   TOTAL_MILES: 2000,
 
@@ -59,7 +66,7 @@ window.MAINE_DATA = {
   STORE_ITEMS: [
     { id: "food",    name: "Rations (lb)",       unit: "lb",   step: 25, basePrice: 0.22, desc: "Dried beans, jerky, and canned oats. ~10-12 lb/day for 5 people." },
     { id: "fuel",    name: "Diesel Fuel (gal)",  unit: "gal",  step: 5,  basePrice: 3.5,  desc: "Powers the Iron Sled plow rig. ~1.2 gal/day on Steady pace." },
-    { id: "ammo",    name: "Rifle Ammo (rds)",   unit: "rds",  step: 10, basePrice: 1.1,  desc: "Used in walk-and-aim hunting to bring home fresh meat." },
+    { id: "ammo",    name: "Rifle Ammo (rds)",   unit: "rds",  step: 10, basePrice: 1.1,  desc: "Used in both hunting styles to bring home fresh meat." },
     { id: "coats",   name: "Winter Gear (sets)", unit: "sets", step: 1,  basePrice: 22,   desc: "1 set per person shields against New England frostbite & snow." },
     { id: "medkits", name: "Medkits",            unit: "kits", step: 1,  basePrice: 24,   desc: "Treats swamp fever, pneumonia, frostbite, and bad wounds." },
     { id: "tires",   name: "Spare Tires",        unit: "ea",   step: 1,  basePrice: 30,   desc: "Replaces blown heavy-duty tires on potholed interstate." },
@@ -89,7 +96,7 @@ window.MAINE_DATA = {
   LANDMARKS: [
     {
       id: "miami", name: "Miami Ruins", shortName: "Miami", state: "FL", mile: 0, lat: 25.8,
-      mapX: 0.24, mapY: 0.90, type: "start", bg: "lm-miami.png", salvage: "Rich",
+      mapX: 0.40504, mapY: 0.9327, lon: -80.1918, type: "start", bg: "lm-miami.png", salvage: "Rich",
       priceMult: 1.0, store: true, nextId: "jacksonville",
       desc: "Salt-crusted causeways and half-sunk palms mark Mile 0 of I-95. Word on shortwave says Fort Kent in far northern Maine still has working hydro-power and clean spring water.",
       talk: [
@@ -100,7 +107,7 @@ window.MAINE_DATA = {
     },
     {
       id: "jacksonville", name: "Jacksonville / St. Johns", shortName: "Jacksonville", state: "FL", mile: 345, lat: 30.3,
-      mapX: 0.25, mapY: 0.77, type: "river", bg: "lm-jacksonville.png", salvage: "Rich",
+      mapX: 0.36148, mapY: 0.74324, lon: -81.6557, type: "river", bg: "lm-jacksonville.png", salvage: "Rich",
       priceMult: 1.05, store: true, nextId: "savannah",
       river: { name: "St. Johns River", baseDepth: 4.4, widthFt: 620, current: "Moderate", ferryCost: 22, guideCost: 14 },
       desc: "The broad dark St. Johns cuts right across the ruined overpass. Salvagers run a cable barge beside the sagging steel spans.",
@@ -111,7 +118,7 @@ window.MAINE_DATA = {
     },
     {
       id: "savannah", name: "Savannah River", shortName: "Savannah", state: "GA", mile: 485, lat: 32.1,
-      mapX: 0.29, mapY: 0.70, type: "fork", bg: "lm-savannah.png", salvage: "Fair",
+      mapX: 0.37828, mapY: 0.67075, lon: -81.0912, type: "fork", bg: "lm-savannah.png", salvage: "Fair",
       priceMult: 1.1, store: false,
       river: { name: "Savannah River", baseDepth: 3.6, widthFt: 480, current: "Swift", ferryCost: 24, guideCost: 15 },
       fork: {
@@ -129,7 +136,7 @@ window.MAINE_DATA = {
     },
     {
       id: "charleston", name: "Charleston Seawall", shortName: "Charleston", state: "SC", mile: 595, lat: 32.8,
-      mapX: 0.36, mapY: 0.66, type: "fort", bg: "lm-charleston.png", salvage: "Fair",
+      mapX: 0.41279, mapY: 0.64191, lon: -79.9311, type: "fort", bg: "lm-charleston.png", salvage: "Fair",
       priceMult: 1.15, store: true, nextId: "richmond",
       desc: "Sandbagged seawalls protect a bustling barter market built inside old brick warehouses. Salt spray stings the air.",
       talk: [
@@ -139,7 +146,7 @@ window.MAINE_DATA = {
     },
     {
       id: "peedee", name: "Pee Dee Swamps", shortName: "Pee Dee", state: "SC", mile: 570, lat: 34.0,
-      mapX: 0.31, mapY: 0.62, type: "river", bg: "lm-peedee.png", salvage: "Rich",
+      mapX: 0.43157, mapY: 0.59741, lon: -79.3, type: "river", bg: "lm-peedee.png", salvage: "Rich",
       priceMult: 1.15, store: false, nextId: "richmond",
       river: { name: "Pee Dee Bottomlands", baseDepth: 3.1, widthFt: 390, current: "Slow", ferryCost: 18, guideCost: 12 },
       desc: "Blackwater cypress knees crowd the sunken causeway. Rusted tankers half-buried in mud still hold siphoned diesel.",
@@ -150,7 +157,7 @@ window.MAINE_DATA = {
     },
     {
       id: "richmond", name: "Richmond / James River", shortName: "Richmond", state: "VA", mile: 915, lat: 37.5,
-      mapX: 0.42, mapY: 0.52, type: "river", bg: "lm-richmond.png", salvage: "Fair",
+      mapX: 0.48631, mapY: 0.44362, lon: -77.4603, type: "river", bg: "lm-richmond.png", salvage: "Fair",
       priceMult: 1.2, store: true, nextId: "dc",
       river: { name: "James River", baseDepth: 3.9, widthFt: 540, current: "Swift", ferryCost: 26, guideCost: 16 },
       desc: "Fall-line boulders churn the James River beneath tumbled brick mills. A busy caravan depot trades spare parts on the south bank.",
@@ -161,7 +168,7 @@ window.MAINE_DATA = {
     },
     {
       id: "dc", name: "Washington D.C. Ruins", shortName: "Wash. D.C.", state: "DC", mile: 1025, lat: 38.9,
-      mapX: 0.45, mapY: 0.47, type: "fort", bg: "lm-dc.png", salvage: "Fair",
+      mapX: 0.4989, mapY: 0.38778, lon: -77.0369, type: "fort", bg: "lm-dc.png", salvage: "Fair",
       priceMult: 1.25, store: true, nextId: "susquehanna",
       desc: "Weeds split the cracked marble avenues beside the reflecting basin. Traders set up stalls in the shadow of half-standing stone colonnades.",
       talk: [
@@ -171,7 +178,7 @@ window.MAINE_DATA = {
     },
     {
       id: "susquehanna", name: "Susquehanna Crossing", shortName: "Susquehanna", state: "MD", mile: 1100, lat: 39.6,
-      mapX: 0.49, mapY: 0.43, type: "river", bg: "lm-susquehanna.png", salvage: "Fair",
+      mapX: 0.52703, mapY: 0.35864, lon: -76.0916, type: "river", bg: "lm-susquehanna.png", salvage: "Fair",
       priceMult: 1.25, store: false, nextId: "philly",
       river: { name: "Susquehanna River", baseDepth: 4.8, widthFt: 740, current: "Strong", ferryCost: 30, guideCost: 18 },
       desc: "A wide slate-gray expanse of river splits Maryland in two. Only the stone piers of the old turnpike bridge still poke above the current.",
@@ -182,7 +189,7 @@ window.MAINE_DATA = {
     },
     {
       id: "philly", name: "Philadelphia Rail Yard", shortName: "Philadelphia", state: "PA", mile: 1165, lat: 40.0,
-      mapX: 0.53, mapY: 0.40, type: "fork", bg: "lm-philly.png", salvage: "Rich",
+      mapX: 0.55459, mapY: 0.34444, lon: -75.1652, type: "fork", bg: "lm-philly.png", salvage: "Rich",
       priceMult: 1.3, store: true,
       fork: {
         prompt: "Ahead lies the ruined Hudson corridor. Cross directly through NYC ruins or swing inland over the Newburgh Highlands Bypass?",
@@ -199,7 +206,7 @@ window.MAINE_DATA = {
     },
     {
       id: "nyc", name: "NYC / Hudson Crossing", shortName: "NYC Hudson", state: "NY", mile: 1260, lat: 40.7,
-      mapX: 0.58, mapY: 0.37, type: "river", bg: "lm-nyc.png", salvage: "Poor",
+      mapX: 0.59074, mapY: 0.30717, lon: -73.95, type: "river", bg: "lm-nyc.png", salvage: "Poor",
       priceMult: 1.4, store: false, nextId: "newhaven",
       river: { name: "Hudson River", baseDepth: 5.8, widthFt: 920, current: "Heavy", ferryCost: 42, guideCost: 24 },
       desc: "Jagged glass towers loom in sleet across the dark Hudson. Torn suspension cables sway like giant harp strings in the harbor wind.",
@@ -210,7 +217,7 @@ window.MAINE_DATA = {
     },
     {
       id: "newburgh", name: "Newburgh Highlands", shortName: "Newburgh", state: "NY", mile: 1305, lat: 41.5,
-      mapX: 0.55, mapY: 0.33, type: "river", bg: "lm-newburgh.png", salvage: "Fair",
+      mapX: 0.58895, mapY: 0.28016, lon: -74.0104, type: "river", bg: "lm-newburgh.png", salvage: "Fair",
       priceMult: 1.32, store: false, nextId: "newhaven",
       river: { name: "Hudson Highlands Narrows", baseDepth: 3.7, widthFt: 460, current: "Moderate", ferryCost: 26, guideCost: 16 },
       desc: "Steep pine cliffs pinch the Hudson to half its harbor width. Frost coats the guardrails along the winding mountain bypass.",
@@ -221,7 +228,7 @@ window.MAINE_DATA = {
     },
     {
       id: "newhaven", name: "New Haven Dockyards", shortName: "New Haven", state: "CT", mile: 1340, lat: 41.3,
-      mapX: 0.62, mapY: 0.34, type: "town", bg: "lm-newhaven.png", salvage: "Fair",
+      mapX: 0.62115, mapY: 0.28825, lon: -72.9279, type: "town", bg: "lm-newhaven.png", salvage: "Fair",
       priceMult: 1.35, store: true, nextId: "boston",
       desc: "Salt-weathered highway ramps drop into a guarded harbor depot. Caravans patch plows and swap stories of the northern snowline.",
       talk: [
@@ -231,7 +238,7 @@ window.MAINE_DATA = {
     },
     {
       id: "boston", name: "Boston Seawall", shortName: "Boston", state: "MA", mile: 1480, lat: 42.4,
-      mapX: 0.69, mapY: 0.30, type: "fort", bg: "lm-boston.png", salvage: "Fair",
+      mapX: 0.67676, mapY: 0.24465, lon: -71.0589, type: "fort", bg: "lm-boston.png", salvage: "Fair",
       priceMult: 1.4, store: true, nextId: "kittery",
       desc: "A massive concrete seawall rings the old brick harbor. Lanterns flicker along the market piers where Maine-bound rigs outfit for the final 520 miles.",
       talk: [
@@ -241,7 +248,7 @@ window.MAINE_DATA = {
     },
     {
       id: "kittery", name: "Piscataqua / Kittery ME", shortName: "Kittery ME", state: "ME", mile: 1545, lat: 43.1,
-      mapX: 0.72, mapY: 0.26, type: "river", bg: "lm-kittery.png", salvage: "Fair",
+      mapX: 0.68635, mapY: 0.21447, lon: -70.7367, type: "river", bg: "lm-kittery.png", salvage: "Fair",
       priceMult: 1.42, store: false, nextId: "portland",
       river: { name: "Piscataqua River", baseDepth: 4.5, widthFt: 590, current: "Rushing", ferryCost: 30, guideCost: 18 },
       desc: "Welcome to Maine! Tidal ice races under the rusted green steel lift span between Portsmouth and Kittery.",
@@ -252,7 +259,7 @@ window.MAINE_DATA = {
     },
     {
       id: "portland", name: "Portland Ruins", shortName: "Portland ME", state: "ME", mile: 1595, lat: 43.7,
-      mapX: 0.75, mapY: 0.23, type: "fork", bg: "lm-portland.png", salvage: "Fair",
+      mapX: 0.70062, mapY: 0.1908, lon: -70.2568, type: "fork", bg: "lm-portland.png", salvage: "Fair",
       priceMult: 1.45, store: true,
       fork: {
         prompt: "405 miles left to Fort Kent. Run straight up I-95 through Augusta Dome or hug US-1 along Rockland Wharf?",
@@ -269,7 +276,7 @@ window.MAINE_DATA = {
     },
     {
       id: "augusta", name: "Augusta Dome", shortName: "Augusta", state: "ME", mile: 1655, lat: 44.3,
-      mapX: 0.77, mapY: 0.19, type: "fort", bg: "lm-augusta.png", salvage: "Poor",
+      mapX: 0.71482, mapY: 0.16379, lon: -69.7795, type: "fort", bg: "lm-augusta.png", salvage: "Poor",
       priceMult: 1.5, store: true, nextId: "bangor",
       desc: "The frost-rimed granite dome watches over a fortified outpost beside the frozen Kennebec. Stove smoke curls into the pale sky.",
       talk: [
@@ -279,7 +286,7 @@ window.MAINE_DATA = {
     },
     {
       id: "rockland", name: "Rockland Wharf", shortName: "Rockland", state: "ME", mile: 1690, lat: 44.1,
-      mapX: 0.82, mapY: 0.21, type: "town", bg: "lm-rockland.png", salvage: "Fair",
+      mapX: 0.73535, mapY: 0.1725, lon: -69.0895, type: "town", bg: "lm-rockland.png", salvage: "Fair",
       priceMult: 1.38, store: true, nextId: "bangor",
       desc: "Breakwater stones crunch with sea ice while fishermen smoke pollock over driftwood fires. Barter prices here are kinder than inland.",
       talk: [
@@ -289,7 +296,7 @@ window.MAINE_DATA = {
     },
     {
       id: "bangor", name: "Bangor Rail Fort", shortName: "Bangor", state: "ME", mile: 1735, lat: 44.8,
-      mapX: 0.82, mapY: 0.16, type: "fort", bg: "lm-bangor.png", salvage: "Poor",
+      mapX: 0.74463, mapY: 0.14345, lon: -68.7778, type: "fort", bg: "lm-bangor.png", salvage: "Poor",
       priceMult: 1.55, store: true, nextId: "lincoln",
       desc: "Locomotives parked nose-to-tail wall off the rail depot. This is the last big supply hub before the deep pine north.",
       talk: [
@@ -299,7 +306,7 @@ window.MAINE_DATA = {
     },
     {
       id: "lincoln", name: "Penobscot Ice / Lincoln", shortName: "Lincoln", state: "ME", mile: 1785, lat: 45.4,
-      mapX: 0.84, mapY: 0.12, type: "river", bg: "lm-lincoln.png", salvage: "Poor",
+      mapX: 0.75279, mapY: 0.12045, lon: -68.5036, type: "river", bg: "lm-lincoln.png", salvage: "Poor",
       priceMult: 1.6, store: false, nextId: "houlton",
       river: { name: "Penobscot River", baseDepth: 3.8, widthFt: 430, current: "Icy Swift", ferryCost: 32, guideCost: 20 },
       desc: "Shelf ice groans along the dark Penobscot channel under tall snow-bent spruce. The old mill town stands quiet on the far bank.",
@@ -310,7 +317,7 @@ window.MAINE_DATA = {
     },
     {
       id: "houlton", name: "Houlton Border Gate", shortName: "Houlton", state: "ME", mile: 1865, lat: 46.1,
-      mapX: 0.87, mapY: 0.08, type: "fort", bg: "lm-houlton.png", salvage: "Barren",
+      mapX: 0.77252, mapY: 0.08853, lon: -67.8403, type: "fort", bg: "lm-houlton.png", salvage: "Barren",
       priceMult: 1.65, store: true, nextId: "presque_isle",
       desc: "Snowdrifts pile against the old timber border station where I-95 ends. Potato barns now house traders and stove-warmed bunkhouses.",
       talk: [
@@ -320,7 +327,7 @@ window.MAINE_DATA = {
     },
     {
       id: "presque_isle", name: "Aroostook / Presque Isle", shortName: "Presque Isle", state: "ME", mile: 1910, lat: 46.7,
-      mapX: 0.85, mapY: 0.05, type: "river", bg: "lm-presque_isle.png", salvage: "Barren",
+      mapX: 0.7673, mapY: 0.06552, lon: -68.0159, type: "river", bg: "lm-presque_isle.png", salvage: "Barren",
       priceMult: 1.7, store: true, nextId: "fort_kent",
       river: { name: "Aroostook River", baseDepth: 3.4, widthFt: 360, current: "Cold Swift", ferryCost: 28, guideCost: 18 },
       desc: "The last depot before the St. John valley. Beyond the Aroostook River lies the final 90-mile dash — by St. John River rapids or overland portage — to Fort Kent.",
@@ -331,7 +338,7 @@ window.MAINE_DATA = {
     },
     {
       id: "fort_kent", name: "Fort Kent Safe Haven", shortName: "Fort Kent", state: "ME", mile: 2000, lat: 47.25,
-      mapX: 0.81, mapY: 0.02, type: "finish", bg: "lm-fort_kent.png", salvage: "Fair",
+      mapX: 0.75027, mapY: 0.04164, lon: -68.5883, type: "finish", bg: "lm-fort_kent.png", salvage: "Fair",
       priceMult: 1.0, store: false, nextId: null,
       desc: "Warm golden lights glow from the fortified timber blockhouse and hydro-mill on the St. John River. You made it 2,000 miles from Miami to the northern tip of Maine!",
       talk: [
@@ -387,7 +394,7 @@ window.MAINE_DATA = {
     },
     {
       title: "4. Fuel Salvage & Hunting",
-      body: "Check the top-bar Salvage rating (Rich / Fair / Poor / Barren) and tap Scavenge Fuel to siphon diesel from wrecks for a day's rest. Tap Hunt to walk-and-aim for moose, bear, deer, and wild game — bring up to 150 lb of fresh meat per trip."
+      body: "Check the top-bar Salvage rating (Rich / Fair / Poor / Barren) and tap Scavenge Fuel to siphon diesel from wrecks for a day's rest. Tap Hunt for moose, bear, deer, and wild game. Choose Walk & Shoot or Classic '92 Crosshair in Options. Bring up to 150 lb of fresh meat per trip."
     },
     {
       title: "5. Tombstones & Top Ten",

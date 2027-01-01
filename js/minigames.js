@@ -21,6 +21,409 @@ window.MAINE_MINI = (function () {
     return true;
   }
 
+
+  function getHuntSpecies(lat) {
+    return lat < 36
+      ? [
+          { id: "boar",   name: "Wild Boar",  meat: 48, speed: 1.4, size: 22, hp: 1, spr: "spr-bear.png",  scale: 0.75 },
+          { id: "deer",   name: "Whitetail",  meat: 60, speed: 1.8, size: 22, hp: 1, spr: "spr-moose.png", scale: 0.68 },
+          { id: "turkey", name: "Wild Turkey",meat: 24, speed: 2.0, size: 15, hp: 1, spr: null,            color: "#523b2c" }
+        ]
+      : [
+          { id: "moose",  name: "Bull Moose", meat: 95, speed: 1.15,size: 28, hp: 2, spr: "spr-moose.png", scale: 0.95 },
+          { id: "bear",   name: "Black Bear", meat: 75, speed: 1.35,size: 25, hp: 2, spr: "spr-bear.png",  scale: 0.90 },
+          { id: "deer",   name: "Whitetail",  meat: 58, speed: 1.75,size: 21, hp: 1, spr: "spr-moose.png", scale: 0.68 },
+          { id: "hare",   name: "Snowshoe Hare",meat: 18,speed: 2.3, size: 13, hp: 1, spr: null,            color: "#e6edf2" }
+        ];
+  }
+
+  // Classic '92: stationary hunter, wide side-view scene, direct crosshair shooting.
+  function createClassicHuntSession(canvas, opts) {
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height;
+    const lat = opts.lat || 43;
+    const region = window.MAINE_DATA.region(lat);
+    const yieldMult = opts.yieldMult || 1;
+    const carryLimit = opts.carryLimit || 150;
+    const onUpdate = opts.onUpdate || function () {};
+    const onDone = opts.onDone || function () {};
+    const SPECIES = getHuntSpecies(lat);
+    const bgName = region === "north" ? "lm-lincoln.png" : "travel-" + region + "-v4.png";
+    [bgName, "spr-cover-pine-v4.png", "spr-hunter.png", "spr-moose.png", "spr-bear.png"].forEach(img);
+
+    let ammo = opts.ammo || 0;
+    let meat = 0, shots = 0, hits = 0, timeLeft = 32;
+    let running = true, rafId = 0;
+    let flash = 0;
+    const cross = { x: w * 0.55, y: h * 0.62 };
+    const animals = [], drops = [], pops = [], marks = [];
+    const covers = [
+      { x: w * .12, foot: h * .65, kind: "tree", size: .65 },
+      { x: w * .37, foot: h * .72, kind: "rock", size: .75 },
+      { x: w * .61, foot: h * .63, kind: "tree", size: .62 },
+      { x: w * .85, foot: h * .75, kind: "tree", size: .76 },
+      { x: w * .25, foot: h * .88, kind: "tree", size: .82 },
+      { x: w * .72, foot: h * .91, kind: "rock", size: 1.0 },
+      { x: w * .48, foot: h * .82, kind: "rock", size: .85 }
+    ];
+    let spawnCount = 0;
+
+    function update() {
+      onUpdate({ ammo: ammo, meat: Math.min(carryLimit, meat), rawMeat: meat, timeLeft: timeLeft });
+    }
+
+    function spawnAnimal(initial) {
+      const sp = SPECIES[Math.floor(Math.random() * SPECIES.length)];
+      const depth = Math.random();
+      const scale = .52 + depth * .65;
+      let dir = Math.random() < .5 ? 1 : -1;
+      const speed = (sp.speed * (.65 + Math.random() * 1.05)) * (.7 + depth * .45);
+      const a = {
+        sp: sp, depth: depth, scale: scale,
+        x: dir > 0 ? -45 : w + 45,
+        foot: h * (.54 + depth * .40),
+        vx: dir * speed, hp: sp.hp, wait: 0,
+        age: Math.random() * 100, hiddenStart: false
+      };
+      if (spawnCount % 3 === 1) {
+        const c = covers[Math.floor(Math.random() * covers.length)];
+        a.x = c.x;
+        a.foot = c.foot - 1;
+        a.depth = Math.max(0, Math.min(1, (a.foot / h - .54) / .40));
+        a.scale = .52 + a.depth * .65;
+        if (c.x < w * .25) dir = 1;
+        else if (c.x > w * .75) dir = -1;
+        a.vx = dir * speed * 1.25;
+        a.wait = 12 + Math.floor(Math.random() * 35);
+        a.hiddenStart = true;
+      } else if (initial) {
+        a.x = w * (.12 + .76 * ((spawnCount + .5) / 5)) + (Math.random() - .5) * 25;
+      }
+      spawnCount++;
+      animals.push(a);
+    }
+
+    function dims(a) {
+      const spr = a.sp.spr ? img(a.sp.spr) : null;
+      if (ready(spr)) {
+        return { w: spr.naturalWidth * (a.sp.scale || 1) * 1.12 * a.scale,
+                 h: spr.naturalHeight * (a.sp.scale || 1) * 1.12 * a.scale };
+      }
+      return { w: a.sp.size * 1.8 * a.scale, h: a.sp.size * 1.5 * a.scale };
+    }
+
+    function drawAnimal(a, fallen) {
+      const d = dims(a);
+      const spr = a.sp.spr ? img(a.sp.spr) : null;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(Math.round(a.x), Math.round(a.foot));
+      if (fallen) {
+        ctx.scale(1, .38);
+      } else {
+        ctx.translate(0, a.wait > 0 ? 0 : -Math.abs(Math.sin(a.age * .19)) * 2 * a.scale);
+      }
+      if (a.vx < 0) ctx.scale(-1, 1);
+      ctx.fillStyle = "rgba(15,18,12,.28)";
+      ctx.beginPath(); ctx.ellipse(0, 0, d.w * .43, 3, 0, 0, Math.PI * 2); ctx.fill();
+      if (ready(spr)) {
+        ctx.drawImage(spr, -d.w / 2, -d.h + 2, d.w, d.h);
+      } else {
+        ctx.fillStyle = a.sp.color || "#8a623c";
+        ctx.beginPath(); ctx.ellipse(-d.w * .05, -d.h * .40, d.w * .34, d.h * .25, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(d.w * .28, -d.h * .65, d.h * .19, 0, Math.PI * 2); ctx.fill();
+        if (a.sp.id === "hare") {
+          ctx.fillRect(d.w * .19, -d.h, d.w * .09, d.h * .4);
+          ctx.fillRect(d.w * .31, -d.h * .96, d.w * .09, d.h * .35);
+        } else {
+          ctx.fillStyle = "#796044";
+          ctx.beginPath(); ctx.moveTo(-d.w * .1, -d.h * .3);
+          ctx.arc(-d.w * .18, -d.h * .43, d.h * .42, Math.PI * .8, Math.PI * 1.9);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.fillStyle = "#3c3024";
+        ctx.fillRect(-d.w * .15, -d.h * .2, 2, d.h * .2);
+        ctx.fillRect(d.w * .1, -d.h * .2, 2, d.h * .2);
+      }
+      ctx.restore();
+    }
+
+    function drawCoverObject(c) {
+      const s = c.size;
+      ctx.save();
+      ctx.translate(c.x, c.foot);
+      ctx.scale(s, s);
+      if (c.kind === "rock") {
+        ctx.fillStyle = "rgba(15,18,12,.25)";
+        ctx.beginPath(); ctx.ellipse(0, 1, 57, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#5d5c50"; ctx.strokeStyle = "#34352c"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-55,0); ctx.lineTo(-46,-25); ctx.lineTo(-25,-43);
+        ctx.lineTo(4,-49); ctx.lineTo(32,-35); ctx.lineTo(53,-16); ctx.lineTo(57,0);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = region === "north" ? "#e0e8e5" : (region === "south" ? "#7d8058" : "#858071");
+        ctx.beginPath(); ctx.moveTo(-46,-25);ctx.lineTo(-25,-43);ctx.lineTo(4,-49);
+        ctx.lineTo(32,-35);ctx.lineTo(8,-31);ctx.lineTo(-12,-22);ctx.closePath();ctx.fill();
+      } else if (region === "north" && ready(img("spr-cover-pine-v4.png"))) {
+        const tree=img("spr-cover-pine-v4.png");
+        ctx.drawImage(tree,-49,-118,98,120);
+      } else if (region === "south") {
+        ctx.fillStyle="#806545";
+        ctx.beginPath();ctx.moveTo(-19,0);ctx.lineTo(-11,-122);ctx.lineTo(12,-122);ctx.lineTo(21,0);ctx.closePath();ctx.fill();
+        ctx.strokeStyle="#aa8959";ctx.lineWidth=3;
+        for(let y=-112;y<0;y+=12){ctx.beginPath();ctx.moveTo(-15,y);ctx.lineTo(16,y-2);ctx.stroke();}
+        for(let i=0;i<9;i++){
+          const ang=Math.PI+(i/8)*Math.PI;
+          const ex=Math.cos(ang)*76, ey=-122+Math.sin(ang)*23+27;
+          ctx.fillStyle=i%2 ? "#2e693d" : "#477f42";
+          ctx.beginPath();ctx.moveTo(0,-122);
+          ctx.quadraticCurveTo(ex*.45,-158,ex,ey);
+          ctx.quadraticCurveTo(ex*.55,-119,0,-115);
+          ctx.closePath();ctx.fill();
+        }
+
+        for(let side=-1;side<=1;side+=2){
+          for(let j=0;j<7;j++){
+            const bx=side*(17+j*4);
+            ctx.strokeStyle=j%2?"#557f3e":"#89a253";ctx.lineWidth=3;
+            ctx.beginPath();ctx.moveTo(bx,0);ctx.lineTo(bx+side*(j%3)*4,-24-(j%4)*8);ctx.stroke();
+          }
+        }
+      } else if (region === "mid") {
+        ctx.strokeStyle="#2e261f";ctx.lineCap="round";
+        function limb(x,y,x2,y2,width){
+          ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x2,y2);ctx.stroke();
+        }
+        limb(0,0,0,-105,30);
+        limb(-2,-48,-39,-83,12);limb(-39,-83,-60,-112,6);limb(-39,-83,-34,-124,5);
+        limb(-60,-112,-70,-128,3);limb(-34,-124,-22,-139,3);
+        limb(1,-65,35,-94,12);limb(35,-94,62,-119,6);limb(35,-94,32,-132,5);
+        limb(62,-119,75,-126,3);limb(32,-132,43,-145,3);
+        limb(0,-99,-12,-137,9);limb(-12,-137,-4,-150,4);limb(0,-103,15,-139,6);
+        ctx.fillStyle="#79634c";ctx.fillRect(-7,-65,5,63);
+        // Broken brick wall at the base.
+        ctx.fillStyle="#805948";ctx.fillRect(-43,-29,86,29);
+        ctx.strokeStyle="#b09275";ctx.lineWidth=1.5;
+        for(let row=0;row<3;row++){
+          const y=-29+row*10;
+          ctx.beginPath();ctx.moveTo(-43,y);ctx.lineTo(43,y);ctx.stroke();
+          for(let x=-43+(row%2)*10;x<43;x+=20){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+10);ctx.stroke();}
+        }
+      } else {
+        ctx.fillStyle="#574333";ctx.fillRect(-15,-45,30,45);
+        for(let k=0;k<4;k++){
+          const top=-145+k*27,bot=top+65,hw=20+k*11;
+          ctx.fillStyle="#294e40";ctx.beginPath();ctx.moveTo(0,top);ctx.lineTo(-hw,bot);ctx.lineTo(hw,bot);ctx.closePath();ctx.fill();
+          ctx.strokeStyle="#e0e8e5";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-hw+3,bot-3);ctx.lineTo(0,top);ctx.lineTo(hw-3,bot-3);ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    function blockedByCover(x, y, a) {
+      return covers.some(function (c) {
+        if (c.foot <= a.foot) return false;
+        const dx = Math.abs(x - c.x), dy = c.foot - y;
+        if (c.kind === "tree") {
+          if (region === "south") return (dx <= 17*c.size && dy >= 0 && dy <= 122*c.size) || (dx <= 44*c.size && dy >= 0 && dy <= 30*c.size);
+          if (region === "mid") return (dx <= 15*c.size && dy >= 0 && dy <= 105*c.size) || (dx <= 43*c.size && dy >= 0 && dy <= 29*c.size);
+          return dy >= 0 && dy <= 116*c.size && dx <= 49*c.size*(1-dy/(140*c.size));
+        }
+        if (dy < 0 || dy > 47 * c.size) return false;
+        return dx <= (55 - dy * .95) * c.size;
+      });
+    }
+
+    function aim(x, y) {
+      cross.x = Math.max(0, Math.min(w, x));
+      cross.y = Math.max(0, Math.min(h, y));
+    }
+
+    function fire() {
+      if (!running || ammo <= 0) return;
+      ammo--; shots++; flash=4;
+      if (window.MAINE_SFX) window.MAINE_SFX.shot();
+      const x=cross.x,y=cross.y;
+      marks.push({x:x,y:y,life:10});
+      const targets=animals.slice().sort(function(a,b){return b.foot-a.foot;});
+      for (let i=0;i<targets.length;i++) {
+        const a=targets[i], d=dims(a);
+        const cy=a.foot-d.h/2;
+        const nx=(x-a.x)/(d.w*.52+5), ny=(y-cy)/(d.h*.52+5);
+        if(nx*nx+ny*ny<=1 && !blockedByCover(x,y,a)) {
+          a.hp--;
+          if(a.hp<=0) {
+            const gained=Math.round(a.sp.meat*yieldMult);
+            meat+=gained;hits++;
+            animals.splice(animals.indexOf(a),1);
+            drops.push({animal:a,life:75});
+            pops.push({x:a.x,y:a.foot-d.h,text:"+"+gained+" lb "+a.sp.name,life:45});
+            spawnAnimal(false);
+          } else {
+            pops.push({x:a.x,y:a.foot-d.h,text:"Hit!",life:25});
+          }
+          break;
+        }
+      }
+      update();
+      if(meat>=carryLimit) { stop(); return; }
+      if(ammo<=0) setTimeout(stop,420);
+    }
+
+    function pointer(e) {
+      const rect=canvas.getBoundingClientRect();
+      aim((e.clientX-rect.left-canvas.clientLeft)*w/canvas.clientWidth,
+          (e.clientY-rect.top-canvas.clientTop)*h/canvas.clientHeight);
+    }
+    let touchId=null;
+    function onDown(e) {
+      e.preventDefault();
+      if(e.pointerType==="mouse") {
+        if(e.button!==0) return;
+        pointer(e);fire();
+      } else if(touchId===null) {
+        touchId=e.pointerId;
+        pointer(e);
+        try { canvas.setPointerCapture(e.pointerId); } catch(_) {}
+      }
+    }
+    function onMove(e) {
+      if(e.pointerType==="mouse" || e.pointerId===touchId) pointer(e);
+    }
+    function onUp(e) {
+      if(e.pointerType!=="mouse" && e.pointerId===touchId) {
+        pointer(e);touchId=null;fire();
+      }
+    }
+    function onCancel(e) { if(e.pointerId===touchId) touchId=null; }
+    const keys={};
+    function onKeyDown(e) {
+      if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space"].indexOf(e.code)!==-1) e.preventDefault();
+      keys[e.code]=true;
+      if((e.code==="Space" || e.code==="Enter") && !e.repeat) {e.preventDefault();fire();}
+    }
+    function onKeyUp(e){keys[e.code]=false;}
+    canvas.style.cursor="none";
+    canvas.addEventListener("pointerdown",onDown);
+    canvas.addEventListener("pointermove",onMove);
+    canvas.addEventListener("pointerup",onUp);
+    canvas.addEventListener("pointercancel",onCancel);
+    window.addEventListener("keydown",onKeyDown);
+    window.addEventListener("keyup",onKeyUp);
+
+    for(let i=0;i<5;i++) spawnAnimal(true);
+    let lastSec=performance.now(), prev=lastSec;
+
+    function loop(now) {
+      if(!running) return;
+      const dt=Math.min(3,Math.max(0,(now-prev)/(1000/60)));
+      prev=now;
+      if(now-lastSec>=1000) {
+        timeLeft--;lastSec=now;
+        if(animals.length<6) spawnAnimal(false);
+        update();
+        if(timeLeft<=0){stop();return;}
+      }
+      const kx=(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0);
+      const ky=(keys.ArrowDown||keys.KeyS?1:0)-(keys.ArrowUp||keys.KeyW?1:0);
+      if(kx||ky) aim(cross.x+kx*4*dt,cross.y+ky*4*dt);
+
+      if(!drawCover(ctx,img(bgName),w,h)) {
+        ctx.fillStyle=region==="north"?"#cfdce3":(region==="south"?"#78934f":"#79694b");
+        ctx.fillRect(0,0,w,h);
+      }
+      // Keep the painted ground visible beneath the animals.
+      const ground=ctx.createLinearGradient(0,h*.46,0,h);
+      const groundColor=region==="north"?"213,224,224":(region==="south"?"111,139,70":"117,98,71");
+      ground.addColorStop(0,"rgba("+groundColor+",0)");
+      ground.addColorStop(.35,"rgba("+groundColor+",.28)");
+      ground.addColorStop(1,"rgba("+groundColor+",.45)");
+      ctx.fillStyle=ground;ctx.fillRect(0,h*.46,w,h*.54);
+
+      for(let i=animals.length-1;i>=0;i--) {
+        const a=animals[i];
+        a.age+=dt;
+        if(a.wait>0) a.wait-=dt;
+        else a.x+=a.vx*dt;
+        if(a.x < -80 || a.x > w+80) {
+          animals.splice(i,1);
+          spawnAnimal(false);
+        }
+      }
+      const scene=[];
+      covers.forEach(function(c){scene.push({y:c.foot,draw:function(){drawCoverObject(c);}});});
+      for(let i=drops.length-1;i>=0;i--) {
+        const d=drops[i];d.life-=dt;
+        if(d.life<=0) drops.splice(i,1);
+        else scene.push({y:d.animal.foot,draw:function(){
+          ctx.save();ctx.globalAlpha=Math.min(1,d.life/20);drawAnimal(d.animal,true);ctx.restore();
+        }});
+      }
+      animals.forEach(function(a){scene.push({y:a.foot,draw:function(){drawAnimal(a,false);}});});
+      scene.sort(function(a,b){return a.y-b.y;}).forEach(function(o){o.draw();});
+
+      // The hunter remains at the edge of the scene throughout the hunt.
+      const hunter=img("spr-hunter.png");
+      if(ready(hunter)) ctx.drawImage(hunter,w*.035,h-hunter.naturalHeight*1.15-4,hunter.naturalWidth*1.15,hunter.naturalHeight*1.15);
+
+      for(let i=pops.length-1;i>=0;i--) {
+        const p=pops[i];
+        ctx.font="bold 14px sans-serif";ctx.textAlign="center";
+        ctx.lineWidth=3;ctx.strokeStyle="#211d14";ctx.strokeText(p.text,p.x,p.y);
+        ctx.fillStyle="#fff3a6";ctx.fillText(p.text,p.x,p.y);
+        p.y-=.6*dt;p.life-=dt;
+        if(p.life<=0)pops.splice(i,1);
+      }
+      ctx.textAlign="left";
+      for(let i=marks.length-1;i>=0;i--) {
+        const m=marks[i];
+        ctx.strokeStyle="rgba(255,245,190,"+(m.life/10)+")";ctx.lineWidth=2;
+        ctx.beginPath();ctx.arc(m.x,m.y,6+(10-m.life),0,Math.PI*2);ctx.stroke();
+        m.life-=dt;if(m.life<=0)marks.splice(i,1);
+      }
+      if(flash>0) {
+        ctx.fillStyle="rgba(255,240,180,.12)";ctx.fillRect(0,0,w,h);flash--;
+      }
+      ctx.save();
+      ctx.translate(Math.round(cross.x),Math.round(cross.y));
+      [ ["#171b13",4],["#fff5cf",2] ].forEach(function(style){
+        ctx.strokeStyle=style[0];ctx.lineWidth=style[1];
+        ctx.beginPath();ctx.arc(0,0,11,0,Math.PI*2);
+        ctx.moveTo(-20,0);ctx.lineTo(-6,0);ctx.moveTo(6,0);ctx.lineTo(20,0);
+        ctx.moveTo(0,-20);ctx.lineTo(0,-6);ctx.moveTo(0,6);ctx.lineTo(0,20);
+        ctx.stroke();
+      });
+      ctx.fillStyle="#ef6b43";ctx.fillRect(-1,-1,3,3);
+      ctx.restore();
+      rafId=requestAnimationFrame(loop);
+    }
+
+    function stop() {
+      if(!running)return;
+      running=false;
+      cancelAnimationFrame(rafId);
+      canvas.removeEventListener("pointerdown",onDown);
+      canvas.removeEventListener("pointermove",onMove);
+      canvas.removeEventListener("pointerup",onUp);
+      canvas.removeEventListener("pointercancel",onCancel);
+      window.removeEventListener("keydown",onKeyDown);
+      window.removeEventListener("keyup",onKeyUp);
+      onDone({ammoLeft:ammo,shots:shots,hits:hits,meatCarried:Math.min(carryLimit,meat),rawMeat:meat});
+    }
+    rafId=requestAnimationFrame(loop);
+    update();
+    return {
+      stop:stop,mode:"classic",fire:fire,setPad:function(){},
+      debug:function(){
+        return {mode:"classic",crosshair:{x:cross.x,y:cross.y},ammo:ammo,timeLeft:timeLeft,carryLimit:carryLimit,
+          shots:shots,hits:hits,meat:meat,drops:drops.length,background:bgName,
+          animals:animals.map(function(a){const d=dims(a);return {
+            x:a.x,y:a.foot-d.h/2,depth:a.depth,vx:a.vx,hp:a.hp,name:a.sp.name,hiddenStart:a.hiddenStart,
+            blocked:blockedByCover(a.x,a.foot-d.h/2,a)
+          };})};
+      }
+    };
+  }
+
   const HUNT_OBSTACLES = [
     { x: 0.12, y: 0.22, r: 0.05 },
     { x: 0.28, y: 0.18, r: 0.045 },
@@ -39,7 +442,9 @@ window.MAINE_MINI = (function () {
     const onUpdate = opts.onUpdate || function () {};
     const onDone = opts.onDone || function () {};
 
-    ["hunt-bg.png", "spr-hunter.png", "spr-moose.png", "spr-bear.png"].forEach(img);
+    const region = window.MAINE_DATA.region(lat);
+    const walkBg = region === "north" ? "hunt-bg.png" : "hunt-" + region + "-v4.png";
+    [walkBg, "spr-hunter.png", "spr-moose.png", "spr-bear.png"].forEach(img);
 
     let ammo = opts.ammo || 20;
     let meat = 0, shots = 0, hits = 0, timeLeft = 32;
@@ -51,18 +456,7 @@ window.MAINE_MINI = (function () {
     const animals = [];
     const pops = [];
 
-    const SPECIES = lat < 36
-      ? [
-          { id: "boar",   name: "Wild Boar",  meat: 48, speed: 1.4, size: 22, hp: 1, spr: "spr-bear.png",  scale: 0.75 },
-          { id: "deer",   name: "Whitetail",  meat: 60, speed: 1.8, size: 22, hp: 1, spr: "spr-moose.png", scale: 0.68 },
-          { id: "turkey", name: "Wild Turkey",meat: 24, speed: 2.0, size: 15, hp: 1, spr: null,            color: "#523b2c" }
-        ]
-      : [
-          { id: "moose",  name: "Bull Moose", meat: 95, speed: 1.15,size: 28, hp: 2, spr: "spr-moose.png", scale: 0.95 },
-          { id: "bear",   name: "Black Bear", meat: 75, speed: 1.35,size: 25, hp: 2, spr: "spr-bear.png",  scale: 0.90 },
-          { id: "deer",   name: "Whitetail",  meat: 58, speed: 1.75,size: 21, hp: 1, spr: "spr-moose.png", scale: 0.68 },
-          { id: "hare",   name: "Snowshoe Hare",meat: 18,speed: 2.3, size: 13, hp: 1, spr: null,            color: "#e6edf2" }
-        ];
+    const SPECIES = getHuntSpecies(lat);
 
     function spawnAnimal() {
       const sp = SPECIES[Math.floor(Math.random() * SPECIES.length)];
@@ -155,13 +549,9 @@ window.MAINE_MINI = (function () {
         if (!blocked) { player.x = nx; player.y = ny; }
       }
 
-      // Draw background
-      if (!drawCover(ctx, img("hunt-bg.png"), w, h)) {
-        ctx.fillStyle = lat < 36 ? "#4c5b3a" : "#cfdce3";
-        ctx.fillRect(0, 0, w, h);
-      }
-      if (lat < 36) {
-        ctx.fillStyle = "rgba(95, 115, 48, 0.28)";
+      // Draw regional background
+      if (!drawCover(ctx, img(walkBg), w, h)) {
+        ctx.fillStyle = lat < 36 ? "#6f8b46" : (lat < 43 ? "#75684b" : "#cfdce3");
         ctx.fillRect(0, 0, w, h);
       }
 
@@ -263,8 +653,13 @@ window.MAINE_MINI = (function () {
     rafId = requestAnimationFrame(loop);
     return {
       stop,
+      mode: "walk",
       setPad: function (dx, dy) { pad.dx = dx; pad.dy = dy; },
-      fire: function () { fire(); }
+      fire: function () { fire(); },
+      debug: function () {
+        return { mode: "walk", x: player.x, y: player.y, ammo: ammo, timeLeft: timeLeft,
+          carryLimit: carryLimit, shots: shots, hits: hits, meat: meat, background: walkBg };
+      }
     };
   }
 
@@ -414,6 +809,7 @@ window.MAINE_MINI = (function () {
 
   return {
     createWalkHuntSession,
+    createClassicHuntSession,
     createRapidsSession
   };
 })();

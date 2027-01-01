@@ -181,6 +181,7 @@
     });
   }
   function openModal(title, bodyHtml, actions, allowClose) {
+    $("modal-card").classList.remove("modal-map", "modal-classic");
     $("modal-title").textContent = title;
     $("modal-body").innerHTML = bodyHtml;
     const actEl = $("modal-actions");
@@ -753,33 +754,84 @@
     renderRiver();
   }
 
+
   // --- East Coast Map Modal ---
   function openMapModal() {
     pauseTravel();
+    const cur = getLandmark(state.currentLandmarkId);
+    const next = state.nextLandmarkId ? getLandmark(state.nextLandmarkId) : null;
     openModal(
-      "EAST COAST TRAIL MAP — MIAMI TO FORT KENT",
-      '<div class="mini-wrap"><canvas id="map-canvas" class="map-canvas" width="640" height="360"></canvas>' +
-      '<p style="margin:4px 0 0;font-family:sans-serif;font-size:12px;">Solid amber line = traveled route. Dashed lines = upcoming legs & alternate forks. Blue dots = rivers.</p></div>',
+      "EASTERN UNITED STATES — MIAMI TO FORT KENT",
+      '<div class="map-layout"><canvas id="map-canvas" class="map-canvas" width="672" height="600"></canvas>' +
+      '<aside class="map-side"><h3>The Long Road North</h3>' +
+      '<p><strong>' + escapeHtml(state.atLandmark ? cur.name : "North of " + cur.shortName) + '</strong><br>' +
+      Math.round(state.miles) + ' miles traveled</p>' +
+      (next ? '<p>Next: <strong>' + escapeHtml(next.name) + '</strong><br>' +
+        Math.max(0, Math.round(state.legTotalMiles - state.legTraveled)) + ' mi to go</p>' : '') +
+      '<div class="map-legend">' +
+      '<div><i class="ml-current"></i>Your position</div>' +
+      '<div><i class="ml-traveled"></i>Traveled</div>' +
+      '<div><i class="ml-ahead"></i>Route ahead</div>' +
+      '<div><i class="ml-fork"></i>Alternate forks</div>' +
+      '<div><i class="ml-river"></i>River crossing</div>' +
+      '<div><i class="ml-town"></i>Landmark / fork</div></div>' +
+      '<p class="map-source">Route follows approximate highway corridors.<br>Map data: Natural Earth (public domain).</p>' +
+      '</aside></div>',
       [{ label: "Close Map", cls: "btn-amber", onClick: closeModal }],
       true
     );
+    $("modal-card").classList.add("modal-map");
     const mc = $("map-canvas");
     if (mc) ART.renderEastCoastMap(mc, state);
   }
 
-  // --- Walk-and-Aim Hunting Modal ---
+
+  // --- Hunting preferences ---
+  const HUNT_KEY = "maine_trail_hunting_style";
+  let huntStyle = null;
+  try {
+    const savedStyle = localStorage.getItem(HUNT_KEY);
+    if (savedStyle === "walk" || savedStyle === "classic") huntStyle = savedStyle;
+  } catch (_) {}
+
+  function setHuntStyle(style) {
+    huntStyle = style === "classic" ? "classic" : "walk";
+    try { localStorage.setItem(HUNT_KEY, huntStyle); } catch (_) {}
+  }
+
   function openHuntModal() {
     pauseTravel();
     if (state.supplies.ammo <= 0) {
       openModal("NO AMMUNITION", "<p>You have 0 rifle rounds left. Buy or trade for ammo before hunting.</p>", [{ label: "OK", cls: "btn-amber", onClick: closeModal }], true);
       return;
     }
+    if (!huntStyle) {
+      openModal(
+        "CHOOSE YOUR HUNTING STYLE",
+        "<p>Choose how you want to hunt. You can change this anytime in Options.</p>" +
+        "<p><strong>Walk &amp; Shoot:</strong> Move your hunter through the woods and fire at passing animals.</p>" +
+        "<p><strong>Classic '92 Crosshair:</strong> Stay in place, move the crosshair with the mouse or your finger, and click or tap to shoot. On a touch screen, drag to aim and release to fire.</p>" +
+        "<p>Both styles use the same ammunition, 32-second timer, 150 lb carry limit, and animals.</p>",
+        [
+          { label: "Walk & Shoot", cls: "btn-amber", onClick: function () { setHuntStyle("walk"); startHunt(); } },
+          { label: "Classic '92 Crosshair", cls: "btn-amber", onClick: function () { setHuntStyle("classic"); startHunt(); } }
+        ],
+        true
+      );
+      return;
+    }
+    startHunt();
+  }
+
+  // --- Shared hunting modal for both styles ---
+  function startHunt() {
+    const classic = huntStyle === "classic";
     const prof = getProfession(state.professionId);
     const yieldMult = 1 + (prof.huntBonus || 0);
     const carryLimit = 150;
 
     openModal(
-      "WILDERNESS HUNT — WALK & AIM",
+      classic ? "WILDERNESS HUNT — CLASSIC '92 CROSSHAIR" : "WILDERNESS HUNT — WALK & SHOOT" ,
       '<div class="mini-wrap">' +
       '<div class="mini-hud"><span id="mh-ammo">Ammo: ' + state.supplies.ammo + '</span><span id="mh-meat">Meat: 0 / ' + carryLimit + ' lb</span><span id="mh-time">Time: 32s</span></div>' +
       '<canvas id="hunt-canvas" class="mini-canvas" width="640" height="360"></canvas>' +
@@ -796,7 +848,13 @@
     );
 
     const hc = $("hunt-canvas");
-    activeMini = MINI.createWalkHuntSession(hc, {
+    if (classic) {
+      $("modal-card").classList.add("modal-classic");
+      $("hunt-canvas").parentElement.querySelector(".mini-controls").outerHTML =
+        '<div class="mini-controls classic-controls"><span>Mouse: point and click &bull; Touch: tap, or drag and release to shoot</span>' +
+        '<button type="button" id="btn-hunt-fire" class="btn btn-amber">FIRE</button></div>';
+    }
+    activeMini = (classic ? MINI.createClassicHuntSession : MINI.createWalkHuntSession)(hc, {
       ammo: state.supplies.ammo,
       lat: state.currentLat,
       yieldMult: yieldMult,
@@ -1283,7 +1341,15 @@
     pauseTravel();
     openModal(
       "CARAVAN OPTIONS",
-      "<p>Progress saves automatically after every day on the road.</p>",
+      '<p>Progress saves automatically after every day on the road.</p>' +
+      '<div class="setting-row"><label for="opt-hunt-style">Hunting style</label>' +
+      '<select id="opt-hunt-style" class="setting-select">' +
+      (huntStyle ? '' : '<option value="" disabled selected>Choose a hunting style…</option>') +
+      '<option value="walk"' + (huntStyle === "walk" ? " selected" : "") + '>Walk &amp; Shoot</option>' +
+      '<option value="classic"' + (huntStyle === "classic" ? " selected" : "") + '>Classic \'92 Crosshair</option>' +
+      '</select></div>' +
+      '<p id="opt-hunt-desc"></p>' +
+      '<p>Your hunting style is remembered for future hunts and caravans.</p>',
       [
         { label: "Top Ten Scores", cls: "btn-journal", onClick: function () { openTopTenModal(); } },
         { label: "Save & Quit to Title", cls: "btn-olive", onClick: function () { saveGame(); closeModal(); refreshTitleSaveBtn(); showScreen("screen-title"); } },
@@ -1291,6 +1357,18 @@
       ],
       true
     );
+    function updateDesc() {
+      $("opt-hunt-desc").textContent = huntStyle === "classic"
+        ? "Stay in place and move the crosshair. Click with the mouse, or tap / drag and release on a touch screen, to shoot at the crosshair."
+        : (huntStyle === "walk"
+          ? "Walk through the woods with WASD, arrow keys, or the touch D-pad. Tap an animal or use Space / FIRE to shoot."
+          : "Walk & Shoot lets you move your hunter. Classic '92 Crosshair keeps your hunter in place while you aim at animals crossing a wide scene.");
+    }
+    $("opt-hunt-style").addEventListener("change", function () {
+      setHuntStyle(this.value);
+      updateDesc();
+    });
+    updateDesc();
   }
 
   // --- Fullscreen & Animation Loop ---
@@ -1388,6 +1466,8 @@
 
     // Expose read/test hook for automated smoke tests
     window.__MAINE_TEST = {
+      getMini: function () { return activeMini; },
+      getHuntStyle: function () { return huntStyle; },
       getState: function () { return state; },
       stepDay: function () { if (state && !state.ended) { state.traveling = true; stepTravelDay(); state.traveling = false; } },
       leave: leaveLandmark,
