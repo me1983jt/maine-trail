@@ -22,19 +22,109 @@ window.MAINE_MINI = (function () {
   }
 
 
+  // Accurate regional wildlife — NO moose in Florida or Mid-Atlantic!
   function getHuntSpecies(lat) {
-    return lat < 36
-      ? [
-          { id: "boar",   name: "Wild Boar",  meat: 48, speed: 1.4, size: 22, hp: 1, spr: "spr-bear.png",  scale: 0.75 },
-          { id: "deer",   name: "Whitetail",  meat: 60, speed: 1.8, size: 22, hp: 1, spr: "spr-moose.png", scale: 0.68 },
-          { id: "turkey", name: "Wild Turkey",meat: 24, speed: 2.0, size: 15, hp: 1, spr: null,            color: "#523b2c" }
-        ]
-      : [
-          { id: "moose",  name: "Bull Moose", meat: 95, speed: 1.15,size: 28, hp: 2, spr: "spr-moose.png", scale: 0.95 },
-          { id: "bear",   name: "Black Bear", meat: 75, speed: 1.35,size: 25, hp: 2, spr: "spr-bear.png",  scale: 0.90 },
-          { id: "deer",   name: "Whitetail",  meat: 58, speed: 1.75,size: 21, hp: 1, spr: "spr-moose.png", scale: 0.68 },
-          { id: "hare",   name: "Snowshoe Hare",meat: 18,speed: 2.3, size: 13, hp: 1, spr: null,            color: "#e6edf2" }
-        ];
+    if (lat < 36) {
+      // South (FL / GA / SC): Whitetail Deer, Feral Hog, Alligator, Wild Turkey
+      return [
+        { id: "gator",  name: "Alligator",      meat: 55, speed: 1.15, size: 24, hp: 2, spr: null, color: "#4a633d" },
+        { id: "hog",    name: "Feral Hog",      meat: 52, speed: 1.55, size: 20, hp: 1, spr: null, color: "#5e4a3d" },
+        { id: "deer",   name: "Whitetail Deer", meat: 60, speed: 1.95, size: 22, hp: 1, spr: null, color: "#9c6d42" },
+        { id: "turkey", name: "Wild Turkey",    meat: 24, speed: 1.85, size: 15, hp: 1, spr: null, color: "#5a3f2d" }
+      ];
+    }
+    if (lat < 43) {
+      // Mid-Atlantic / Southern New England (VA / DC / MD / PA / NY / CT / MA)
+      return [
+        { id: "deer",   name: "Whitetail Deer",   meat: 62, speed: 1.90, size: 22, hp: 1, spr: null, color: "#96693f" },
+        { id: "turkey", name: "Wild Turkey",      meat: 26, speed: 1.85, size: 15, hp: 1, spr: null, color: "#5a3f2d" },
+        { id: "rabbit", name: "Cottontail Rabbit",meat: 14, speed: 2.35, size: 12, hp: 1, spr: null, color: "#a89882" },
+        { id: "fox",    name: "Red Fox",          meat: 20, speed: 2.25, size: 15, hp: 1, spr: null, color: "#b85a2a" }
+      ];
+    }
+    // Maine / Far North: Bull Moose, Black Bear, Whitetail Deer, Snowshoe Hare
+    return [
+      { id: "moose",  name: "Bull Moose",     meat: 98, speed: 1.20, size: 28, hp: 2, strip: "spr-moose-run.png", frames: 6, scale: 0.96 },
+      { id: "bear",   name: "Black Bear",     meat: 78, speed: 1.40, size: 25, hp: 2, strip: "spr-bear-run.png",  frames: 6, scale: 0.92 },
+      { id: "deer",   name: "Whitetail Deer", meat: 60, speed: 1.85, size: 21, hp: 1, spr: null, color: "#8f653e" },
+      { id: "hare",   name: "Snowshoe Hare",  meat: 16, speed: 2.35, size: 12, hp: 1, spr: null, color: "#e6edf2" }
+    ];
+  }
+
+  function drawAnimatedSpecies(ctx, sp, w, h, phase) {
+    const stride = Math.sin(phase * 0.28);
+    if (sp.id === "gator") {
+      // Low armored alligator with swaying tail & legs
+      ctx.fillStyle = "#3c5432";
+      ctx.fillRect(-w * 0.45, -h * 0.34, w * 0.72, h * 0.24);
+      ctx.fillStyle = "#2b3d24";
+      ctx.fillRect(-w * 0.72, -h * 0.28 + stride * 2, w * 0.30, h * 0.14); // swaying tail
+      ctx.fillRect(w * 0.22, -h * 0.32, w * 0.28, h * 0.18); // snout
+      ctx.fillStyle = "#d9c26a"; ctx.fillRect(w * 0.26, -h * 0.36, 3, 3); // eye
+      ctx.fillStyle = "#263620";
+      ctx.fillRect(-w * 0.26 + stride * 3, -h * 0.14, 5, h * 0.14);
+      ctx.fillRect(w * 0.08 - stride * 3, -h * 0.14, 5, h * 0.14);
+      return;
+    }
+    if (sp.id === "hog") {
+      // Stocky feral hog with trotting legs & tusks
+      ctx.fillStyle = "#594538";
+      ctx.beginPath(); ctx.ellipse(0, -h * 0.44, w * 0.38, h * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#3b2c23";
+      ctx.fillRect(w * 0.28, -h * 0.50, w * 0.18, h * 0.20); // snout
+      ctx.fillStyle = "#efe5c8"; ctx.fillRect(w * 0.42, -h * 0.42, 4, 3); // tusk
+      ctx.fillStyle = "#2b1f18";
+      ctx.fillRect(-w * 0.22 + stride * 4, -h * 0.24, 4, h * 0.24);
+      ctx.fillRect(w * 0.12 - stride * 4, -h * 0.24, 4, h * 0.24);
+      return;
+    }
+    if (sp.id === "deer") {
+      // Graceful bounding Whitetail Deer with white tail & antlers
+      const hop = Math.abs(stride) * 3;
+      ctx.fillStyle = sp.color || "#96693f";
+      ctx.beginPath(); ctx.ellipse(-w * 0.04, -h * 0.54 - hop, w * 0.33, h * 0.19, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(w * 0.18, -h * 0.86 - hop, w * 0.14, h * 0.34); // neck
+      ctx.fillRect(w * 0.24, -h * 0.90 - hop, w * 0.19, h * 0.15); // head
+      ctx.fillStyle = "#efe7d5"; ctx.fillRect(-w * 0.39, -h * 0.62 - hop, 5, 7); // white tail
+      ctx.strokeStyle = "#dfd2b4"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(w * 0.28, -h * 0.90 - hop); ctx.lineTo(w * 0.22, -h * 1.05 - hop);
+      ctx.moveTo(w * 0.32, -h * 0.90 - hop); ctx.lineTo(w * 0.36, -h * 1.04 - hop); ctx.stroke();
+      ctx.strokeStyle = "#4d3420"; ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.20, -h * 0.42 - hop); ctx.lineTo(-w * 0.24 - stride * 7, -hop * 0.2);
+      ctx.moveTo(w * 0.14, -h * 0.42 - hop);  ctx.lineTo(w * 0.18 + stride * 7, -hop * 0.2);
+      ctx.stroke();
+      return;
+    }
+    if (sp.id === "fox") {
+      ctx.fillStyle = "#c25c28";
+      ctx.beginPath(); ctx.ellipse(0, -h * 0.42, w * 0.32, h * 0.18, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(-w * 0.56, -h * 0.46 + stride * 2, w * 0.28, h * 0.14); // bushy tail
+      ctx.fillStyle = "#f2ebe0"; ctx.fillRect(-w * 0.60, -h * 0.45 + stride * 2, 5, 5);
+      ctx.fillStyle = "#c25c28"; ctx.fillRect(w * 0.22, -h * 0.58, w * 0.18, h * 0.16);
+      ctx.fillStyle = "#2b1c14";
+      ctx.fillRect(-w * 0.18 + stride * 5, -h * 0.26, 3, h * 0.26);
+      ctx.fillRect(w * 0.12 - stride * 5, -h * 0.26, 3, h * 0.26);
+      return;
+    }
+    if (sp.id === "rabbit" || sp.id === "hare") {
+      const hop = Math.abs(stride) * 5;
+      ctx.fillStyle = sp.color || "#d8d0c0";
+      ctx.beginPath(); ctx.ellipse(0, -h * 0.36 - hop, w * 0.30, h * 0.24, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(w * 0.24, -h * 0.56 - hop, h * 0.18, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(w * 0.18, -h * 0.92 - hop, 3, h * 0.36);
+      ctx.fillRect(w * 0.26, -h * 0.88 - hop, 3, h * 0.32);
+      return;
+    }
+    // Wild Turkey
+    ctx.fillStyle = "#4d3525";
+    ctx.beginPath(); ctx.ellipse(0, -h * 0.42, w * 0.32, h * 0.26, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#7a5338";
+    ctx.beginPath(); ctx.arc(-w * 0.22, -h * 0.50, h * 0.34, Math.PI * 0.7, Math.PI * 1.9); ctx.fill();
+    ctx.fillStyle = "#b83a2d"; ctx.fillRect(w * 0.24, -h * 0.74, 5, h * 0.24);
+    ctx.fillStyle = "#332216";
+    ctx.fillRect(-3 + stride * 4, -h * 0.20, 2, h * 0.20);
+    ctx.fillRect(4 - stride * 4, -h * 0.20, 2, h * 0.20);
   }
 
   // Classic '92: stationary hunter, wide side-view scene, direct crosshair shooting.
@@ -49,7 +139,7 @@ window.MAINE_MINI = (function () {
     const onDone = opts.onDone || function () {};
     const SPECIES = getHuntSpecies(lat);
     const bgName = region === "north" ? "lm-lincoln.png" : "travel-" + region + "-v4.png";
-    [bgName, "spr-cover-pine-v4.png", "spr-hunter.png", "spr-moose.png", "spr-bear.png"].forEach(img);
+    [bgName, "spr-cover-pine-v4.png", "spr-hunter.png", "spr-moose-run.png", "spr-bear-run.png", "spr-hunter-run.png", "spr-moose.png", "spr-bear.png"].forEach(img);
 
     let ammo = opts.ammo || 0;
     let meat = 0, shots = 0, hits = 0, timeLeft = 32;
@@ -104,6 +194,12 @@ window.MAINE_MINI = (function () {
     }
 
     function dims(a) {
+      const stripIm = a.sp.strip ? img(a.sp.strip) : null;
+      if (ready(stripIm)) {
+        const fw = stripIm.naturalWidth / (a.sp.frames || 6);
+        return { w: fw * (a.sp.scale || 1) * 1.12 * a.scale,
+                 h: stripIm.naturalHeight * (a.sp.scale || 1) * 1.12 * a.scale };
+      }
       const spr = a.sp.spr ? img(a.sp.spr) : null;
       if (ready(spr)) {
         return { w: spr.naturalWidth * (a.sp.scale || 1) * 1.12 * a.scale,
@@ -126,9 +222,19 @@ window.MAINE_MINI = (function () {
       if (a.vx < 0) ctx.scale(-1, 1);
       ctx.fillStyle = "rgba(15,18,12,.28)";
       ctx.beginPath(); ctx.ellipse(0, 0, d.w * .43, 3, 0, 0, Math.PI * 2); ctx.fill();
-      if (ready(spr)) {
+      const stripIm = a.sp.strip ? img(a.sp.strip) : null;
+      if (ready(stripIm)) {
+        const nf = a.sp.frames || 6;
+        const fw = stripIm.naturalWidth / nf;
+        const fh = stripIm.naturalHeight;
+        const fi = fallen ? 0 : (Math.floor(a.age * 0.22) % nf);
+        ctx.drawImage(stripIm, fi * fw, 0, fw, fh, -d.w / 2, -d.h + 2, d.w, d.h);
+      } else if (ready(spr)) {
         ctx.drawImage(spr, -d.w / 2, -d.h + 2, d.w, d.h);
       } else {
+        drawAnimatedSpecies(ctx, a.sp, d.w, d.h, fallen ? 0 : a.age);
+      }
+      if (false) {
         ctx.fillStyle = a.sp.color || "#8a623c";
         ctx.beginPath(); ctx.ellipse(-d.w * .05, -d.h * .40, d.w * .34, d.h * .25, 0, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.arc(d.w * .28, -d.h * .65, d.h * .19, 0, Math.PI * 2); ctx.fill();
@@ -444,7 +550,7 @@ window.MAINE_MINI = (function () {
 
     const region = window.MAINE_DATA.region(lat);
     const walkBg = region === "north" ? "hunt-bg.png" : "hunt-" + region + "-v4.png";
-    [walkBg, "spr-hunter.png", "spr-moose.png", "spr-bear.png"].forEach(img);
+    [walkBg, "spr-hunter.png", "spr-moose-run.png", "spr-bear-run.png", "spr-hunter-run.png", "spr-moose.png", "spr-bear.png"].forEach(img);
 
     let ammo = opts.ammo || 20;
     let meat = 0, shots = 0, hits = 0, timeLeft = 32;
@@ -563,31 +669,46 @@ window.MAINE_MINI = (function () {
         if (a.x < -60 || a.x > w + 60) {
           animals.splice(i, 1); spawnAnimal(); continue;
         }
-        const spr = a.sp.spr ? img(a.sp.spr) : null;
-        if (ready(spr)) {
+        a.age = (a.age || 0) + 1;
+        const stripIm = a.sp.strip ? img(a.sp.strip) : null;
+        if (ready(stripIm)) {
           ctx.save();
           ctx.translate(a.x, a.y);
           if (a.vx < 0) ctx.scale(-1, 1);
-          const sw = spr.naturalWidth * (a.sp.scale || 1);
-          const sh = spr.naturalHeight * (a.sp.scale || 1);
-          ctx.drawImage(spr, -sw / 2, -sh / 2, sw, sh);
+          const nf = a.sp.frames || 6;
+          const fw = stripIm.naturalWidth / nf;
+          const fh = stripIm.naturalHeight;
+          const fi = Math.floor(a.age * 0.22) % nf;
+          const sw = fw * (a.sp.scale || 1), sh = fh * (a.sp.scale || 1);
+          ctx.drawImage(stripIm, fi * fw, 0, fw, fh, -sw / 2, -sh / 2, sw, sh);
           ctx.restore();
         } else {
-          drawFallbackAnimal(a);
+          ctx.save();
+          ctx.translate(a.x, a.y + a.sp.size * 0.55);
+          if (a.vx < 0) ctx.scale(-1, 1);
+          drawAnimatedSpecies(ctx, a.sp, a.sp.size * 2.1, a.sp.size * 1.6, a.age);
+          ctx.restore();
         }
       }
 
       // Draw hunter sprite (Frozen Wasteland MFHUNT)
+      player.step = (player.step || 0) + ((mx || my) ? 1 : 0);
+      const hStrip = img("spr-hunter-run.png");
       const hSpr = img("spr-hunter.png");
       ctx.save();
       ctx.translate(player.x, player.y);
-      ctx.strokeStyle = "rgba(255, 224, 120, 0.7)";
+      ctx.strokeStyle = "rgba(255, 224, 120, 0.75)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(player.aimX * 30, player.aimY * 30);
       ctx.stroke();
-      if (ready(hSpr)) {
+      if ((mx || my) && ready(hStrip)) {
+        if (player.aimX < 0) ctx.scale(-1, 1);
+        const fw = hStrip.naturalWidth / 6, fh = hStrip.naturalHeight;
+        const fi = Math.floor(player.step * 0.28) % 6;
+        ctx.drawImage(hStrip, fi * fw, 0, fw, fh, -fw / 2, -fh / 2, fw, fh);
+      } else if (ready(hSpr)) {
         if (player.aimX < 0) ctx.scale(-1, 1);
         ctx.drawImage(hSpr, -hSpr.naturalWidth / 2, -hSpr.naturalHeight / 2, hSpr.naturalWidth, hSpr.naturalHeight);
       } else {

@@ -41,7 +41,7 @@ window.MAINE_ART = (function () {
       if (el) el.innerHTML = ICONS[k];
     });
     // Preload core sprites
-    ["map-east-v4.png", "travel-south-v4.png", "travel-mid-v4.png", "title.png", "travel-sky.png", "travel-pines.png", "spr-rig.png", "spr-compass.png", "spr-goose.png"].forEach(img);
+    ["map-east-v5.png", "travel-south-v4.png", "travel-mid-v4.png", "title.png", "travel-sky.png", "travel-pines.png", "spr-rig.png", "spr-compass.png", "spr-goose.png"].forEach(img);
   }
 
   function drawRigSprite(ctx, x, y, tick, moving, hasFuel, snowing) {
@@ -90,6 +90,18 @@ window.MAINE_ART = (function () {
       const rh = Math.round(rw * (rig.naturalHeight / rig.naturalWidth));
       ctx.drawImage(rig, -rw / 2, -rh + 22, rw, rh);
       ctx.restore();
+      if (moving && hasFuel) {
+        // Spinning wheel rim glints + regional tire spray (snow / mud / dust)
+        const spin = Math.floor(tick / 3) % 4;
+        ctx.fillStyle = spin % 2 === 0 ? "rgba(230,220,190,0.55)" : "rgba(40,36,30,0.65)";
+        ctx.fillRect(-20 + (spin % 2), 9, 4, 3);
+        ctx.fillRect(14 - (spin % 2), 11, 4, 3);
+        ctx.fillStyle = snowing ? "rgba(235,244,250,0.75)" : "rgba(148,128,96,0.55)";
+        for (let k = 0; k < 4; k++) {
+          const sp = (tick * 1.6 + k * 7) % 22;
+          ctx.fillRect(-30 - sp, 12 - (sp * 0.35) + (k % 2) * 3, 3, 2);
+        }
+      }
     } else {
       ctx.fillStyle = "#5a4632";
       ctx.fillRect(-34, -18, 68, 22);
@@ -300,7 +312,7 @@ window.MAINE_ART = (function () {
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = "#264b5b";
     ctx.fillRect(0, 0, w, h);
-    const base = img("map-east-v4.png");
+    const base = img("map-east-v5.png");
     if (ready(base)) {
       ctx.drawImage(base, 0, 0, w, h);
     } else {

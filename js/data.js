@@ -10,68 +10,41 @@ window.MAINE_DATA = {
   CURRENCY: "Chips",
   TOTAL_MILES: 2000,
 
+  ROUTES: {
+    miami: { id: "miami", name: "Miami Ruins, FL", startId: "miami", totalMiles: 2000, estMinutes: 30 }
+  },
+
   PROFESSIONS: [
-    {
-      id: "mechanic",
-      name: "Diesel Mechanic",
-      chips: 1200,
-      scoreMult: 1.0,
-      perk: "Starts with the biggest chip bank and fixes rigs 35% better.",
-      repairBonus: 0.35,
-      healBonus: 0,
-      huntBonus: 0
-    },
-    {
-      id: "medic",
-      name: "Field Medic",
-      chips: 950,
-      scoreMult: 1.5,
-      perk: "Cuts illness risk and boosts rest & medkit recovery.",
-      repairBonus: 0,
-      healBonus: 0.4,
-      huntBonus: 0
-    },
-    {
-      id: "trapper",
-      name: "Woods Trapper",
-      chips: 750,
-      scoreMult: 2.0,
-      perk: "Hauls 30% more meat from hunts and finds extra fuel salvage.",
-      repairBonus: 0,
-      healBonus: 0,
-      huntBonus: 0.3
-    },
-    {
-      id: "scrapper",
-      name: "I-95 Scrapper",
-      chips: 550,
-      scoreMult: 2.5,
-      perk: "Hardest start, highest score multiplier (2.5x). Good luck.",
-      repairBonus: 0.15,
-      healBonus: 0,
-      huntBonus: 0.15
-    }
+    { id: "mechanic", name: "Diesel Mechanic", chips: 1150, scoreMult: 1.0,  perk: "Big chip bank, +35% rig repair, fewer breakdowns.",       repairBonus: 0.35, healBonus: 0,    huntBonus: 0,    riverBonus: 0,   foodMult: 1.0,  speedMult: 1.0  },
+    { id: "hauler",   name: "Freight Hauler",  chips: 1050, scoreMult: 1.15, perk: "+12% daily road speed and +300 lb food cap.",             repairBonus: 0.10, healBonus: 0,    huntBonus: 0,    riverBonus: 0,   foodMult: 1.0,  speedMult: 1.12, extraFoodCap: 300 },
+    { id: "medic",    name: "Field Medic",     chips: 900,  scoreMult: 1.4,  perk: "-35% illness risk and +40% rest & medkit healing.",       repairBonus: 0,    healBonus: 0.40, huntBonus: 0,    riverBonus: 0,   foodMult: 1.0,  speedMult: 1.0  },
+    { id: "pilot",    name: "River Pilot",     chips: 820,  scoreMult: 1.55, perk: "Halves river crossing mishaps and -25% ferry fees.",      repairBonus: 0,    healBonus: 0,    huntBonus: 0,    riverBonus: 0.5, foodMult: 1.0,  speedMult: 1.0  },
+    { id: "trapper",  name: "Woods Trapper",   chips: 720,  scoreMult: 1.85, perk: "+30% hunt meat and +25% diesel salvage.",                 repairBonus: 0,    healBonus: 0,    huntBonus: 0.30, riverBonus: 0,   foodMult: 1.0,  speedMult: 1.0  },
+    { id: "teacher",  name: "Old-World Teacher",chips: 680, scoreMult: 2.0,  perk: "+25% camp rest recovery and friendlier barter trades.",   repairBonus: 0,    healBonus: 0.25, huntBonus: 0,    riverBonus: 0,   foodMult: 1.0,  speedMult: 1.0  },
+    { id: "farmer",   name: "Homestead Farmer",chips: 620,  scoreMult: 2.15, perk: "-15% crew food burn and starts with 120 lb bonus food.",  repairBonus: 0,    healBonus: 0.10, huntBonus: 0.10, riverBonus: 0,   foodMult: 0.85, speedMult: 1.0,  bonusFood: 120 },
+    { id: "scrapper", name: "I-95 Scrapper",   chips: 500,  scoreMult: 2.6,  perk: "Hardest start, highest multiplier (2.6x), +15% fix/hunt.",repairBonus: 0.15, healBonus: 0,    huntBonus: 0.15, riverBonus: 0,   foodMult: 1.0,  speedMult: 1.0  }
   ],
 
-  DEFAULT_NAMES: ["Caleb", "Maren", "Eli", "Ruth", "Owen"],
+  DEFAULT_NAMES: ["Caleb", "Maren", "Eli", "Ruth", "Owen", "Nora", "Jude", "Tessa", "Gabe", "Iris"],
 
   START_MONTHS: [
-    { id: 3, name: "March", note: "Mild Florida roads; reaches Maine in midsummer before early frosts." },
-    { id: 4, name: "April", note: "Balanced spring start; arrives in northern Maine by early autumn." },
-    { id: 5, name: "May",   note: "Warm southern coast; crisp autumn crossing into Aroostook." },
-    { id: 6, name: "June",  note: "Muggy hurricane squalls down south; early snows in Maine." },
-    { id: 7, name: "July",  note: "Late departure: scorching swamps south, fierce November blizzards north." }
+    { id: 3, name: "March",  scoreMult: 1.0,  note: "Mild Florida roads; reaches Maine in summer. (1.0x)" },
+    { id: 4, name: "April",  scoreMult: 1.05, note: "Balanced spring start; early autumn in Maine. (1.05x)" },
+    { id: 5, name: "May",    scoreMult: 1.15, note: "Hot southern coast; crisp autumn in Aroostook. (1.15x)" },
+    { id: 6, name: "June",   scoreMult: 1.25, note: "Hurricane squalls south; early snows north. (1.25x)" },
+    { id: 7, name: "July",   scoreMult: 1.4,  note: "Scorching swamps south; November blizzards north. (1.4x)" },
+    { id: 8, name: "August", scoreMult: 1.65, note: "Brutal late start: December deep-freeze in Maine! (1.65x)" }
   ],
 
   STORE_ITEMS: [
-    { id: "food",    name: "Rations (lb)",       unit: "lb",   step: 25, basePrice: 0.22, desc: "Dried beans, jerky, and canned oats. ~10-12 lb/day for 5 people." },
-    { id: "fuel",    name: "Diesel Fuel (gal)",  unit: "gal",  step: 5,  basePrice: 3.5,  desc: "Powers the Iron Sled plow rig. ~1.2 gal/day on Steady pace." },
-    { id: "ammo",    name: "Rifle Ammo (rds)",   unit: "rds",  step: 10, basePrice: 1.1,  desc: "Used in both hunting styles to bring home fresh meat." },
-    { id: "coats",   name: "Winter Gear (sets)", unit: "sets", step: 1,  basePrice: 22,   desc: "1 set per person shields against New England frostbite & snow." },
-    { id: "medkits", name: "Medkits",            unit: "kits", step: 1,  basePrice: 24,   desc: "Treats swamp fever, pneumonia, frostbite, and bad wounds." },
-    { id: "tires",   name: "Spare Tires",        unit: "ea",   step: 1,  basePrice: 30,   desc: "Replaces blown heavy-duty tires on potholed interstate." },
-    { id: "axles",   name: "Spare Axles",        unit: "ea",   step: 1,  basePrice: 36,   desc: "Critical when a frost heave or bridge joint snaps an axle." },
-    { id: "belts",   name: "Drive Belts",        unit: "ea",   step: 1,  basePrice: 22,   desc: "Keeps the old plow truck's alternator and cooling fan turning." }
+    { id: "food",    name: "Rations (lb)",       unit: "lb",   step: 25, basePrice: 0.24, maxCap: 1200, desc: "Dried beans, jerky, canned oats. Cap: 1,200 lb (Hauler 1,500)." },
+    { id: "fuel",    name: "Diesel Fuel (gal)",  unit: "gal",  step: 5,  basePrice: 3.6,  maxCap: 180,  desc: "Powers the Iron Sled plow rig. Cap: 180 gal." },
+    { id: "ammo",    name: "Rifle Ammo (rds)",   unit: "rds",  step: 10, basePrice: 1.2,  maxCap: 160,  desc: "Used in both hunting styles. Cap: 160 rds." },
+    { id: "coats",   name: "Winter Gear (sets)", unit: "sets", step: 1,  basePrice: 24,   maxCap: 20,   desc: "1 set per crew member shields against frostbite. Cap: 20." },
+    { id: "medkits", name: "Medkits",            unit: "kits", step: 1,  basePrice: 26,   maxCap: 12,   desc: "Treats serious illnesses and injuries. Cap: 12." },
+    { id: "tires",   name: "Spare Tires",        unit: "ea",   step: 1,  basePrice: 32,   maxCap: 6,    desc: "Replaces blown tires on ruined interstate. Cap: 6." },
+    { id: "axles",   name: "Spare Axles",        unit: "ea",   step: 1,  basePrice: 38,   maxCap: 5,    desc: "Critical when a frost heave snaps an axle. Cap: 5." },
+    { id: "belts",   name: "Drive Belts",        unit: "ea",   step: 1,  basePrice: 24,   maxCap: 6,    desc: "Keeps alternator and cooling fan turning. Cap: 6." }
   ],
 
   PACES: [
@@ -359,11 +332,15 @@ window.MAINE_DATA = {
   },
 
   ILLNESSES: [
-    { id: "swamp_fever", name: "Swamp Fever",  severity: 6, latMax: 38 },
-    { id: "dysentery",   name: "Bad Water",    severity: 7, latMax: 48 },
-    { id: "pneumonia",   name: "Pneumonia",    severity: 8, latMax: 48 },
-    { id: "frostbite",   name: "Frostbite",    severity: 6, latMin: 40 },
-    { id: "exhaustion",  name: "Exhaustion",   severity: 5, latMax: 48 }
+    { id: "swamp_fever", name: "Swamp Fever",     severity: 7, latMax: 37 },
+    { id: "heatstroke",  name: "Heatstroke",      severity: 6, latMax: 39 },
+    { id: "dysentery",   name: "Dysentery",       severity: 8, latMax: 48 },
+    { id: "typhoid",     name: "Typhoid Fever",   severity: 8, latMax: 48 },
+    { id: "wound",       name: "Infected Wound",  severity: 6, latMax: 48 },
+    { id: "trench_foot", name: "Trench Foot",     severity: 5, latMax: 48 },
+    { id: "exhaustion",  name: "Exhaustion",      severity: 5, latMax: 48 },
+    { id: "pneumonia",   name: "Pneumonia",       severity: 9, latMin: 36 },
+    { id: "frostbite",   name: "Frostbite",       severity: 7, latMin: 40 }
   ],
 
   DEFAULT_HIGH_SCORES: [

@@ -9,7 +9,7 @@
   const TOMBS_KEY = "maine_trail_tombstones_v3";
 
   let state = null;
-  let setupDraft = { step: 1, profId: "mechanic", names: DATA.DEFAULT_NAMES.slice(), month: 4 };
+  let setupDraft = { step: 1, profId: "mechanic", crewSize: 5, names: DATA.DEFAULT_NAMES.slice(), month: 4 };
   let soundOn = true;
   let audioCtx = null;
   let tick = 0;
@@ -97,11 +97,11 @@
     const pair = fromLm.id + "->" + toLm.id;
     const overrides = {
       "savannah->charleston": 110, "charleston->richmond": 320,
-      "savannah->peedee": 85,      "peedee->richmond": 325,
+      "savannah->peedee": 95,      "peedee->richmond": 335,
       "philly->nyc": 95,           "nyc->newhaven": 80,
-      "philly->newburgh": 140,     "newburgh->newhaven": 80,
+      "philly->newburgh": 110,     "newburgh->newhaven": 65,
       "portland->augusta": 60,     "augusta->bangor": 80,
-      "portland->rockland": 85,    "rockland->bangor": 90
+      "portland->rockland": 75,    "rockland->bangor": 65
     };
     if (overrides[pair]) return overrides[pair];
     return Math.max(35, Math.abs(toLm.mile - fromLm.mile));
@@ -251,15 +251,15 @@
   function renderSetup() {
     const body = $("setup-body");
     $("setup-step-label").textContent = "Step " + setupDraft.step + " of 3";
-    $("btn-setup-next").textContent = setupDraft.step < 3 ? "Next →" : "Outfit Caravan →";
+    $("btn-setup-next").textContent = setupDraft.step < 3 ? "Next \u2192" : "Outfit Caravan \u2192";
 
     if (setupDraft.step === 1) {
-      body.innerHTML = '<h2>1. Choose Your Caravan Leader</h2><p>Your trade determines your starting Chips in Miami, your survival perk, and your final Top Ten score multiplier.</p>' +
-        '<div class="choice-grid">' + DATA.PROFESSIONS.map(function (p) {
+      body.innerHTML = '<h2>1. Choose Your Caravan Leader (8 Backgrounds)</h2><p>Your trade determines your starting Chips in Miami, survival perk, and Top Ten score multiplier.</p>' +
+        '<div class="choice-grid choice-grid-4">' + DATA.PROFESSIONS.map(function (p) {
           const sel = p.id === setupDraft.profId ? " selected" : "";
           return '<button type="button" class="choice-card' + sel + '" data-prof="' + p.id + '">' +
             '<strong>' + escapeHtml(p.name) + '</strong>' +
-            '<span class="tag">' + p.chips + ' Chips &bull; ' + p.scoreMult.toFixed(1) + 'x Score</span>' +
+            '<span class="tag">' + p.chips + 'c &bull; ' + p.scoreMult.toFixed(2).replace(/\.00$/, ".0") + 'x</span>' +
             '<small>' + escapeHtml(p.perk) + '</small></button>';
         }).join("") + '</div>';
       body.querySelectorAll("[data-prof]").forEach(function (btn) {
@@ -269,22 +269,35 @@
         });
       });
     } else if (setupDraft.step === 2) {
-      body.innerHTML = '<h2>2. Name Your Five-Person Crew</h2><p>Everyone rides in the Iron Sled plow rig. Keep them fed, warm, and healthy across 2,000 miles.</p>' +
-        '<div class="name-grid">' + setupDraft.names.map(function (n, idx) {
+      let opts = "";
+      for (let n = 2; n <= 10; n++) {
+        opts += '<option value="' + n + '"' + (n === setupDraft.crewSize ? ' selected' : '') + '>' + n + ' People</option>';
+      }
+      const names = setupDraft.names.slice(0, setupDraft.crewSize);
+      body.innerHTML = '<h2>2. Choose Crew Size (2–10) &amp; Names</h2>' +
+        '<div class="crew-size-bar"><label for="setup-crew-size">Crew Size:</label>' +
+        '<select id="setup-crew-size">' + opts + '</select>' +
+        '<span style="font-weight:400;font-size:12px;color:#574634;">Larger crews haul more meat &amp; salvage faster, but eat more rations and need more winter coats.</span></div>' +
+        '<div class="name-grid-multi">' + names.map(function (n, idx) {
           return '<div class="name-field"><label>' + (idx === 0 ? "Leader" : "Crew #" + (idx + 1)) + '</label>' +
             '<input type="text" maxlength="16" data-nidx="' + idx + '" value="' + escapeHtml(n) + '" /></div>';
         }).join("") + '</div>';
+      $("setup-crew-size").addEventListener("change", function () {
+        setupDraft.crewSize = Math.max(2, Math.min(10, Number(this.value) || 5));
+        renderSetup();
+      });
       body.querySelectorAll("[data-nidx]").forEach(function (inp) {
         inp.addEventListener("input", function () {
           setupDraft.names[Number(inp.getAttribute("data-nidx"))] = inp.value;
         });
       });
     } else {
-      body.innerHTML = '<h2>3. Choose Departure Month from Miami</h2><p>The 2,000-mile run takes about 4 to 4.5 months. Leave early enough to beat northern Maine blizzards.</p>' +
-        '<div class="choice-grid choice-grid-5">' + DATA.START_MONTHS.map(function (m) {
+      body.innerHTML = '<h2>3. Choose Departure Month from Miami</h2><p>Later departures face brutal northern Maine blizzards — and earn a higher score multiplier!</p>' +
+        '<div class="choice-grid choice-grid-6">' + DATA.START_MONTHS.map(function (m) {
           const sel = m.id === setupDraft.month ? " selected" : "";
           return '<button type="button" class="choice-card' + sel + '" data-mo="' + m.id + '">' +
             '<strong>' + escapeHtml(m.name) + '</strong>' +
+            '<span class="tag">' + m.scoreMult + 'x Bonus</span>' +
             '<small>' + escapeHtml(m.note) + '</small></button>';
         }).join("") + '</div>';
       body.querySelectorAll("[data-mo]").forEach(function (btn) {
@@ -303,6 +316,8 @@
     const w0 = rollWeather(setupDraft.month, startLm.lat);
     state = {
       professionId: prof.id,
+      startMonth: setupDraft.month,
+      crewSize: setupDraft.crewSize || 5,
       chips: prof.chips,
       date: { year: 2049, month: setupDraft.month, day: 1 },
       days: 0,
@@ -323,8 +338,8 @@
       weather: w0.id,
       temp: w0.temp,
       rigHp: 100,
-      supplies: { food: 0, fuel: 0, ammo: 0, coats: 0, medkits: 0, tires: 0, axles: 0, belts: 0 },
-      party: setupDraft.names.map(function (nm, i) {
+      supplies: { food: prof.bonusFood || 0, fuel: 0, ammo: 0, coats: 0, medkits: 0, tires: 0, axles: 0, belts: 0 },
+      party: setupDraft.names.slice(0, setupDraft.crewSize || 5).map(function (nm, i) {
         return { name: (nm || DATA.DEFAULT_NAMES[i]).trim() || DATA.DEFAULT_NAMES[i], hp: 100, alive: true, illness: null };
       }),
       infoMode: "journal",
@@ -502,15 +517,21 @@
 
     function renderStore() {
       const cost = cartCost();
+      const prof = getProfession(state.professionId);
+      function itemCap(it) {
+        return it.id === "food" ? (it.maxCap + (prof.extraFoodCap || 0)) : it.maxCap;
+      }
       const rows = DATA.STORE_ITEMS.map(function (it) {
         const p = itemPrice(it);
+        const cap = itemCap(it);
         return '<tr><td><strong>' + escapeHtml(it.name) + '</strong><br><small style="color:#574634">' + escapeHtml(it.desc) + '</small></td>' +
-          '<td>' + Math.round(state.supplies[it.id]) + '</td>' +
+          '<td>' + Math.round(state.supplies[it.id]) + ' / ' + cap + '</td>' +
           '<td>' + p + ' / ' + it.step + '</td>' +
           '<td><div class="qty-ctrl">' +
           '<button type="button" class="qty-btn" data-d="-1" data-id="' + it.id + '">-</button>' +
-          '<span style="min-width:28px;text-align:center;font-weight:700">' + cart[it.id] + '</span>' +
+          '<span style="min-width:34px;text-align:center;font-weight:700">' + cart[it.id] + '</span>' +
           '<button type="button" class="qty-btn" data-d="1" data-id="' + it.id + '">+</button>' +
+          '<button type="button" class="qty-btn" data-d="4" data-id="' + it.id + '" title="Add 4x">+4</button>' +
           '</div></td></tr>';
       }).join("");
 
@@ -523,7 +544,12 @@
         actions.push({
           label: "Buy Starter Kit",
           cls: "btn-journal",
-          onClick: function () { buyStarterKit(mult); closeModal(); updateHud(); renderInfoPanel(); saveGame(); }
+          onClick: function () { buyStarterKit(mult, false); closeModal(); updateHud(); renderInfoPanel(); saveGame(); }
+        });
+        actions.push({
+          label: "Food-Heavy Kit",
+          cls: "btn-journal",
+          onClick: function () { buyStarterKit(mult, true); closeModal(); updateHud(); renderInfoPanel(); saveGame(); }
         });
       }
       actions.push({ label: "Leave Store", cls: "btn-olive", onClick: function () { closeModal(); updateHud(); } });
@@ -547,7 +573,9 @@
           const d = Number(b.getAttribute("data-d"));
           const it = DATA.STORE_ITEMS.find(function (x) { return x.id === id; });
           if (!it) return;
-          const next = Math.max(0, cart[id] + d * it.step);
+          const cap = itemCap(it);
+          const maxAdd = Math.max(0, Math.floor((cap - state.supplies[id]) / it.step) * it.step);
+          const next = Math.max(0, Math.min(maxAdd, cart[id] + d * it.step));
           const testCost = cartCost() + ((next - cart[id]) / it.step) * itemPrice(it);
           if (d > 0 && testCost > state.chips) return;
           cart[id] = next;
@@ -558,25 +586,38 @@
     renderStore();
   }
 
-  function buyStarterKit(mult) {
-    // Smart balanced starter kit scaled to player's starting chips
-    const kit = [
-      { id: "food",    qty: 450 },
-      { id: "fuel",    qty: 75 },
-      { id: "ammo",    qty: 60 },
-      { id: "coats",   qty: 5 },
-      { id: "medkits", qty: 3 },
-      { id: "tires",   qty: 2 },
-      { id: "axles",   qty: 1 },
-      { id: "belts",   qty: 2 }
-    ];
+  function buyStarterKit(mult, foodHeavy) {
+    const crewN = state.party.length;
+    const prof = getProfession(state.professionId);
+    const kit = foodHeavy
+      ? [
+          { id: "food",    qty: Math.min(1200 + (prof.extraFoodCap || 0), 500 + crewN * 110) },
+          { id: "fuel",    qty: 70 },
+          { id: "coats",   qty: crewN },
+          { id: "medkits", qty: 3 },
+          { id: "ammo",    qty: 40 },
+          { id: "tires",   qty: 2 },
+          { id: "axles",   qty: 1 },
+          { id: "belts",   qty: 1 }
+        ]
+      : [
+          { id: "food",    qty: Math.min(1200 + (prof.extraFoodCap || 0), 275 + crewN * 65) },
+          { id: "fuel",    qty: 80 },
+          { id: "ammo",    qty: 60 },
+          { id: "coats",   qty: crewN },
+          { id: "medkits", qty: 3 },
+          { id: "tires",   qty: 2 },
+          { id: "axles",   qty: 1 },
+          { id: "belts",   qty: 2 }
+        ];
     let spent = 0;
     kit.forEach(function (k) {
       const it = DATA.STORE_ITEMS.find(function (x) { return x.id === k.id; });
+      const cap = it.id === "food" ? (it.maxCap + (prof.extraFoodCap || 0)) : it.maxCap;
       const steps = Math.floor(k.qty / it.step);
       const unitP = Math.max(1, Math.round(it.basePrice * it.step * mult));
       for (let i = 0; i < steps; i++) {
-        if (state.chips >= unitP) {
+        if (state.chips >= unitP && state.supplies[k.id] + it.step <= cap) {
           state.chips -= unitP;
           state.supplies[k.id] += it.step;
           spent += unitP;
@@ -584,7 +625,7 @@
       }
     });
     if (window.MAINE_SFX) window.MAINE_SFX.good();
-    addLog("Outfitted caravan with Starter Kit (" + spent + " Chips).", "good");
+    addLog("Outfitted caravan with " + (foodHeavy ? "Food-Heavy" : "Starter") + " Kit (" + spent + " Chips).", "good");
   }
 
   function openRoadsideTrade() {
@@ -634,7 +675,8 @@
     const rate = DATA.SALVAGE_RATES[curLm.salvage] || DATA.SALVAGE_RATES.Fair;
     const prof = getProfession(state.professionId);
     const bonus = prof.huntBonus ? 1.25 : 1.0;
-    const found = Math.round((rate.min + Math.random() * (rate.max - rate.min)) * bonus);
+    const crewScale = 0.8 + Math.min(0.6, aliveCrew().length * 0.06);
+    const found = Math.round((rate.min + Math.random() * (rate.max - rate.min)) * bonus * crewScale);
     state.supplies.fuel += found;
     passCampDay(false);
     if (window.MAINE_SFX) window.MAINE_SFX.good();
@@ -686,8 +728,10 @@
 
     function resolveCrossing(method) {
       let risk = 0;
+      const prof = getProfession(state.professionId);
+      const ferryFee = Math.round(rv.ferryCost * (prof.riverBonus ? 0.75 : 1));
       if (method === "ferry") {
-        state.chips -= rv.ferryCost;
+        state.chips -= ferryFee;
         addLog("Paid " + rv.ferryCost + " Chips for the " + rv.name + " ferry. Crossed dry!", "good");
         if (window.MAINE_SFX) window.MAINE_SFX.good();
         closeModal(); onCrossed(); return;
@@ -701,7 +745,7 @@
         risk = depth <= 4.2 ? 0.05 : 0.14;
       }
 
-      if (Math.random() < risk) {
+      if (Math.random() < risk * (1 - (prof.riverBonus || 0))) {
         const lostFood = Math.min(state.supplies.food, Math.round(25 + Math.random() * 45));
         const lostFuel = Math.min(state.supplies.fuel, Math.round(4 + Math.random() * 8));
         state.supplies.food -= lostFood;
@@ -805,22 +849,21 @@
       openModal("NO AMMUNITION", "<p>You have 0 rifle rounds left. Buy or trade for ammo before hunting.</p>", [{ label: "OK", cls: "btn-amber", onClick: closeModal }], true);
       return;
     }
-    if (!huntStyle) {
-      openModal(
-        "CHOOSE YOUR HUNTING STYLE",
-        "<p>Choose how you want to hunt. You can change this anytime in Options.</p>" +
-        "<p><strong>Walk &amp; Shoot:</strong> Move your hunter through the woods and fire at passing animals.</p>" +
-        "<p><strong>Classic '92 Crosshair:</strong> Stay in place, move the crosshair with the mouse or your finger, and click or tap to shoot. On a touch screen, drag to aim and release to fire.</p>" +
-        "<p>Both styles use the same ammunition, 32-second timer, 150 lb carry limit, and animals.</p>",
-        [
-          { label: "Walk & Shoot", cls: "btn-amber", onClick: function () { setHuntStyle("walk"); startHunt(); } },
-          { label: "Classic '92 Crosshair", cls: "btn-amber", onClick: function () { setHuntStyle("classic"); startHunt(); } }
-        ],
-        true
-      );
-      return;
-    }
-    startHunt();
+    const defWalk = huntStyle !== "classic";
+    const regName = state.currentLat < 36 ? "Southern Marsh" : (state.currentLat < 43 ? "Mid-Atlantic Woods" : "Northern Maine");
+    const carryCap = 90 + aliveCrew().length * 15;
+    openModal(
+      "CHOOSE HUNTING STYLE — " + regName.toUpperCase(),
+      "<p>Pick your hunting mode for this trip (carry limit scales with crew: <strong>" + carryCap + " lb</strong>):</p>" +
+      "<p><strong>Walk &amp; Shoot:</strong> Move your hunter through the clearing and fire at regional game.</p>" +
+      "<p><strong>Classic '92 Crosshair:</strong> Stay in place and aim the crosshair across a wide scene (mouse click or touch tap/drag).</p>",
+      [
+        { label: "Walk & Shoot" + (defWalk ? " ★" : ""), cls: defWalk ? "btn-amber" : "btn-olive", onClick: function () { setHuntStyle("walk"); startHunt(); } },
+        { label: "Classic '92 Crosshair" + (!defWalk ? " ★" : ""), cls: !defWalk ? "btn-amber" : "btn-olive", onClick: function () { setHuntStyle("classic"); startHunt(); } },
+        { label: "Cancel", cls: "btn-journal", onClick: closeModal }
+      ],
+      true
+    );
   }
 
   // --- Shared hunting modal for both styles ---
@@ -828,7 +871,7 @@
     const classic = huntStyle === "classic";
     const prof = getProfession(state.professionId);
     const yieldMult = 1 + (prof.huntBonus || 0);
-    const carryLimit = 150;
+    const carryLimit = 90 + aliveCrew().length * 15;
 
     openModal(
       classic ? "WILDERNESS HUNT — CLASSIC '92 CROSSHAIR" : "WILDERNESS HUNT — WALK & SHOOT" ,
@@ -1041,11 +1084,14 @@
     state.visitedIds.push("fort_kent");
     clearSave();
 
+    state.miles = DATA.TOTAL_MILES;
     const prof = getProfession(state.professionId);
+    const moObj = DATA.START_MONTHS.find(function (m) { return m.id === (state.startMonth || 4); }) || DATA.START_MONTHS[1];
     const alive = aliveCrew().length;
-    const raw = alive * 500 + Math.round(state.chips * 0.5) + Math.round(state.supplies.food * 0.4) +
+    const survivalRatio = alive / Math.max(1, state.party.length);
+    const raw = Math.round(survivalRatio * 2400) + alive * 120 + Math.round(state.chips * 0.5) + Math.round(state.supplies.food * 0.35) +
       Math.round(state.supplies.fuel * 2) + Math.round(state.rigHp * 3) + (rapidsBonus || 0);
-    const totalScore = Math.round(raw * prof.scoreMult);
+    const totalScore = Math.round(raw * prof.scoreMult * (moObj.scoreMult || 1));
     const leaderTag = state.party[0].name + " (" + prof.name.split(" ").pop() + ")";
     recordHighScore({ name: leaderTag, score: totalScore, date: formatDate(state.date), survivors: alive, miles: DATA.TOTAL_MILES });
 
@@ -1056,8 +1102,8 @@
       "FORT KENT SAFE HAVEN — VICTORY!",
       "<h3>You Made It 2,000 Miles North!</h3>" +
       "<p>Arrived on <strong>" + formatDate(state.date) + "</strong> after <strong>" + state.days + " days</strong> on the road.</p>" +
-      "<p><strong>Survivors:</strong> " + alive + "/5 &bull; <strong>Rapids Bonus:</strong> +" + (rapidsBonus || 0) +
-      " &bull; <strong>Profession Multiplier:</strong> " + prof.scoreMult.toFixed(1) + "x</p>" +
+      "<p><strong>Survivors:</strong> " + alive + "/" + state.party.length + " &bull; <strong>Miles:</strong> " + DATA.TOTAL_MILES + " &bull; <strong>Rapids:</strong> +" + (rapidsBonus || 0) +
+      " &bull; <strong>Multipliers:</strong> " + prof.scoreMult.toFixed(2).replace(/\.00$/, ".0") + "x &times; " + (moObj.scoreMult || 1) + "x (" + moObj.name + ")</p>" +
       "<p style='font-size:18px;font-weight:800;color:#2b1d10;'>FINAL SCORE: " + totalScore + "</p>",
       [
         { label: "View Top Ten", cls: "btn-journal", onClick: function () { openTopTenModal(leaderTag); } },
@@ -1081,16 +1127,16 @@
 
     const alive = aliveCrew();
     const rat = getRations();
-    const foodNeed = alive.length * rat.lbPerPerson;
+    const foodNeed = alive.length * rat.lbPerPerson * (getProfession(state.professionId).foodMult || 1.0);
     const prof = getProfession(state.professionId);
     const hasFood = state.supplies.food >= foodNeed * 0.5;
     state.supplies.food = Math.max(0, state.supplies.food - foodNeed);
 
     alive.forEach(function (m) {
-      let delta = isRest ? (12 + Math.round(7 * (prof.healBonus || 0))) : rat.healthDelta;
-      if (!hasFood) delta -= 7;
-      if (state.temp < 30 && state.supplies.coats < alive.length) delta -= 5;
-      if (m.illness) delta -= 4;
+      let delta = isRest ? (10 + Math.round(6 * (prof.healBonus || 0))) : rat.healthDelta;
+      if (!hasFood) delta -= 10;
+      if (state.temp < 32 && state.supplies.coats < alive.length) delta -= 8;
+      if (m.illness) delta -= 7;
       m.hp = Math.max(0, Math.min(100, m.hp + delta));
       if (isRest && m.illness && Math.random() < 0.35 + (prof.healBonus || 0) * 0.3) {
         addLog(m.name + " recovered from " + m.illness + ".", "good");
@@ -1141,7 +1187,7 @@
     state.traveling = true;
     updateHud();
     if (travelTimer) clearInterval(travelTimer);
-    travelTimer = setInterval(stepTravelDay, 520);
+    travelTimer = setInterval(stepTravelDay, 820);
   }
 
   function stepTravelDay() {
@@ -1156,12 +1202,15 @@
     const wt = DATA.WEATHER_TYPES[state.weather] || DATA.WEATHER_TYPES.cool_clear;
     const baseDist = pace.milesMin + Math.random() * (pace.milesMax - pace.milesMin);
     const rigFactor = state.rigHp < 40 ? 0.72 : 1.0;
-    const stepMi = Math.max(4, Math.round(baseDist * wt.travelMult * rigFactor));
+    const speedMult = getProfession(state.professionId).speedMult || 1.0;
+    const stepMi = Math.max(3, Math.round(baseDist * wt.travelMult * rigFactor * speedMult));
     const fuelUse = +(1.15 * pace.fuelMult).toFixed(2);
 
     state.supplies.fuel = Math.max(0, +(state.supplies.fuel - fuelUse).toFixed(2));
-    state.miles += stepMi;
-    state.legTraveled += stepMi;
+    const remLeg = Math.max(0, state.legTotalMiles - state.legTraveled);
+    const actualMi = Math.min(stepMi, remLeg);
+    state.legTraveled += actualMi;
+    state.miles = Math.min(DATA.TOTAL_MILES - 90, state.miles + actualMi);
 
     // Interpolate latitude along current leg
     const curLm = getLandmark(state.currentLandmarkId);
@@ -1209,7 +1258,7 @@
     }
 
     // Random trail events (~11% per day)
-    if (Math.random() < 0.11) {
+    if (Math.random() < 0.21) {
       triggerRandomEvent();
     }
 
@@ -1245,8 +1294,9 @@
   function triggerRandomEvent() {
     const r = Math.random();
     const prof = getProfession(state.professionId);
-    if (r < 0.24) {
-      // Breakdown
+    if (r < 0.26) {
+      // Breakdown + possible 1-2 day repair delay!
+      if (prof.repairBonus >= 0.3 && Math.random() < 0.35) return;
       const parts = [
         { id: "tires", name: "Blown Tire" },
         { id: "axles", name: "Snapped Axle" },
@@ -1255,36 +1305,50 @@
       const p = parts[Math.floor(Math.random() * parts.length)];
       if (state.supplies[p.id] > 0) {
         state.supplies[p.id] -= 1;
-        addLog(p.name + "! Replaced it using a spare from the bed.", "warn");
+        passCampDay(false);
+        addLog(p.name + "! Lost 1 day swapping in a spare.", "warn");
       } else {
-        state.rigHp = Math.max(15, state.rigHp - 22);
-        addLog(p.name + " with no spare! Limped onward (Rig " + state.rigHp + "%).", "bad");
+        state.rigHp = Math.max(12, state.rigHp - 26);
+        passCampDay(false);
+        passCampDay(false);
+        addLog(p.name + " with NO spare! Lost 2 days jury-rigging (Rig " + state.rigHp + "%).", "bad");
       }
-    } else if (r < 0.48) {
-      // Illness
-      if (Math.random() < (prof.healBonus || 0)) return;
+    } else if (r < 0.62) {
+      // More frequent & varied illnesses!
+      if (Math.random() < (prof.healBonus || 0) * 0.85) return;
       const m = pickRandomAlive();
       if (m && !m.illness) {
         const pool = DATA.ILLNESSES.filter(function (il) {
           return (!il.latMax || state.currentLat <= il.latMax) && (!il.latMin || state.currentLat >= il.latMin);
         });
-        const il = pool[Math.floor(Math.random() * pool.length)] || DATA.ILLNESSES[1];
+        const il = pool[Math.floor(Math.random() * pool.length)] || DATA.ILLNESSES[2];
         m.illness = il.name;
-        m.hp = Math.max(10, m.hp - 12);
+        m.hp = Math.max(8, m.hp - (10 + il.severity));
         addLog(m.name + " came down with " + il.name + "!", "bad");
       }
-    } else if (r < 0.72) {
-      // Lucky salvage find
-      const g = 8 + Math.floor(Math.random() * 12);
-      const f = 25 + Math.floor(Math.random() * 35);
+    } else if (r < 0.82) {
+      // Trail delays: weather hold, washed-out bridge detour, or lost trail
+      const delays = [
+        { days: 2, text: "Heavy storm forced a 2-day weather hold under an overpass." },
+        { days: 1, text: "Collapsed culvert forced a 1-day backroad detour." },
+        { days: 2, text: "Lost the marked trail in fog — 2 days wasted backtracking." },
+        { days: 1, text: "Sick crew member needed a 1-day halt to keep going." }
+      ];
+      const dl = delays[Math.floor(Math.random() * delays.length)];
+      for (let d = 0; d < dl.days; d++) { if (!state.ended) passCampDay(false); }
+      addLog("DELAY: " + dl.text, "warn");
+    } else if (r < 0.93) {
+      // Modest salvage find
+      const g = 5 + Math.floor(Math.random() * 8);
+      const f = 15 + Math.floor(Math.random() * 25);
       state.supplies.fuel += g;
       state.supplies.food += f;
-      addLog("Found an abandoned highway cache: +" + g + " gal diesel, +" + f + " lb food!", "good");
+      addLog("Scavenged a wrecked convoy: +" + g + " gal diesel, +" + f + " lb food.", "good");
     } else {
-      // Weather delay or friendly scout
-      const c = 15 + Math.floor(Math.random() * 25);
-      state.chips += c;
-      addLog("Helped pull a stuck trader out of a ditch. Earned " + c + " Chips!", "good");
+      // Bandit toll / theft
+      const lostFood = Math.min(state.supplies.food, 25 + Math.floor(Math.random() * 35));
+      state.supplies.food -= lostFood;
+      addLog("Night scavengers raided the cargo bed: lost " + lostFood + " lb food!", "bad");
     }
   }
 
@@ -1383,9 +1447,19 @@
     }
   }
 
+  function renderTitleTopTen() {
+    const box = $("title-top-ten");
+    if (!box) return;
+    const rows = getHighScores().slice(0, 10).map(function (s, i) {
+      return '<tr><td>#' + (i + 1) + '</td><td>' + escapeHtml(s.name) + '</td><td>' + s.score + '</td><td>' + (s.survivors || 0) + ' alive</td><td>' + escapeHtml(s.date || "") + '</td></tr>';
+    }).join("");
+    box.innerHTML = '<h3>TOP TEN CARAVAN SCORES</h3><table><tbody>' + rows + '</tbody></table>';
+  }
+
   function refreshTitleSaveBtn() {
     const sv = loadSave();
     $("btn-continue-save").classList.toggle("hidden", !sv);
+    renderTitleTopTen();
   }
 
   function animationLoop() {
@@ -1405,7 +1479,7 @@
     if (top) $("title-highscore").textContent = "Top Score: " + top.score + " (" + top.name + ") • Offline • Landscape • No Ads";
 
     $("btn-new-game").addEventListener("click", function () {
-      setupDraft = { step: 1, profId: "mechanic", names: DATA.DEFAULT_NAMES.slice(), month: 4 };
+      setupDraft = { step: 1, profId: "mechanic", crewSize: 5, names: DATA.DEFAULT_NAMES.slice(), month: 4 };
       renderSetup(); showScreen("screen-setup");
     });
     $("btn-continue-save").addEventListener("click", function () {
@@ -1478,8 +1552,8 @@
       openHunt: openHuntModal,
       openTopTen: openTopTenModal,
       setInfo: setInfoMode,
-      startQuickRun: function (month, profId) {
-        setupDraft = { step: 3, profId: profId || "mechanic", names: DATA.DEFAULT_NAMES.slice(), month: month || 4 };
+      startQuickRun: function (month, profId, crewSize) {
+        setupDraft = { step: 3, profId: profId || "mechanic", crewSize: crewSize || 5, names: DATA.DEFAULT_NAMES.slice(), month: month || 4 };
         startNewRun();
         buyStarterKit(1.0);
         closeModal();
