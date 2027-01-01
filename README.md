@@ -24,3 +24,11 @@ The bundled offline map is derived from Natural Earth (https://www.naturalearthd
 - **Walk-and-Aim Hunting & St. John River Rapids Finale**: Keyboard + touch D-pad/FIRE hunting using original Frozen Wasteland sprites, plus raft steering down the St. John River (or overland portage).
 - **Persistent Tombstones & Top Ten High Scores**: Saved in `localStorage` across runs.
 - **1992 VGA Art + Frozen Wasteland Assets**: Reuses original 32-bit RGBA art from Justin Thompson's *Maine: Frozen Wasteland* (`backgrnd-16x9`, `nature-vehicles`, `critters/*/png32`, `worldmap`, and olive-drab/dark-wood `intrface` HUD styling), downscaled and quantized to lean 320x200 VGA PNGs.
+
+## Install on Linux Mint
+
+```
+curl -fsSL https://raw.githubusercontent.com/me1983jt/maine-trail/main/install-linux.sh | bash
+```
+
+Adds Maine Trail to Menu > Games and your Desktop. Run it again to update.
