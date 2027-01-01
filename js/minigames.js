@@ -23,8 +23,25 @@ window.MAINE_MINI = (function () {
 
 
   // Accurate regional wildlife — NO moose in Florida or Mid-Atlantic!
-  function getHuntSpecies(lat) {
-    if (lat < 36) {
+  function getHuntSpecies(lat, lon) {
+    const reg = window.MAINE_DATA && window.MAINE_DATA.region ? window.MAINE_DATA.region(lat, lon) : (lat < 36 ? "south" : (lat < 43 ? "mid" : "north"));
+    if (reg === "desert") {
+      return [
+        { id: "javelina",   name: "Javelina",     meat: 46, speed: 1.65, size: 19, hp: 1, spr: null, color: "#6d5848" },
+        { id: "deer",       name: "Mule Deer",    meat: 64, speed: 1.95, size: 22, hp: 1, spr: null, color: "#a5794d" },
+        { id: "jackrabbit", name: "Jackrabbit",   meat: 14, speed: 2.55, size: 12, hp: 1, spr: null, color: "#b6a080" },
+        { id: "coyote",     name: "Coyote",       meat: 24, speed: 2.25, size: 16, hp: 1, spr: null, color: "#9c825c" }
+      ];
+    }
+    if (reg === "plains") {
+      return [
+        { id: "bison",      name: "Plains Bison", meat: 105, speed: 1.15, size: 29, hp: 2, spr: null, color: "#4e3626" },
+        { id: "pronghorn",  name: "Pronghorn",    meat: 58,  speed: 2.35, size: 21, hp: 1, spr: null, color: "#b88248" },
+        { id: "turkey",     name: "Prairie Hen",  meat: 22,  speed: 1.95, size: 14, hp: 1, spr: null, color: "#7a5b3e" },
+        { id: "jackrabbit", name: "Jackrabbit",   meat: 15,  speed: 2.50, size: 12, hp: 1, spr: null, color: "#b6a080" }
+      ];
+    }
+    if (reg === "south") {
       // South (FL / GA / SC): Whitetail Deer, Feral Hog, Alligator, Wild Turkey
       return [
         { id: "gator",  name: "Alligator",      meat: 55, speed: 1.15, size: 24, hp: 2, spr: null, color: "#4a633d" },
@@ -33,7 +50,7 @@ window.MAINE_MINI = (function () {
         { id: "turkey", name: "Wild Turkey",    meat: 24, speed: 1.85, size: 15, hp: 1, spr: null, color: "#5a3f2d" }
       ];
     }
-    if (lat < 43) {
+    if (reg === "mid") {
       // Mid-Atlantic / Southern New England (VA / DC / MD / PA / NY / CT / MA)
       return [
         { id: "deer",   name: "Whitetail Deer",   meat: 62, speed: 1.90, size: 22, hp: 1, spr: null, color: "#96693f" },
@@ -53,6 +70,60 @@ window.MAINE_MINI = (function () {
 
   function drawAnimatedSpecies(ctx, sp, w, h, phase) {
     const stride = Math.sin(phase * 0.28);
+    if (sp.id === "bison") {
+      // Heavy humped plains bison
+      ctx.fillStyle = "#4a3324";
+      ctx.fillRect(-w * 0.44, -h * 0.72, w * 0.84, h * 0.44);
+      ctx.fillStyle = "#362317";
+      ctx.beginPath(); ctx.arc(w * 0.10, -h * 0.68, w * 0.26, Math.PI, 0); ctx.fill(); // shoulder hump
+      ctx.fillRect(w * 0.26, -h * 0.66, w * 0.24, h * 0.34); // shaggy head
+      ctx.fillStyle = "#dfd7c4"; ctx.fillRect(w * 0.36, -h * 0.74, 4, 8); // horn
+      ctx.fillStyle = "#2b1c12";
+      ctx.fillRect(-w * 0.34 + stride * 3, -h * 0.28, 6, h * 0.28);
+      ctx.fillRect(w * 0.14 - stride * 3, -h * 0.28, 6, h * 0.28);
+      return;
+    }
+    if (sp.id === "pronghorn") {
+      // Swift tan pronghorn with white rump & horns
+      ctx.fillStyle = "#b88248";
+      ctx.fillRect(-w * 0.38, -h * 0.60, w * 0.68, h * 0.28);
+      ctx.fillStyle = "#f2ede2"; ctx.fillRect(-w * 0.42, -h * 0.56, w * 0.16, h * 0.20); // white rump
+      ctx.fillStyle = "#b88248"; ctx.fillRect(w * 0.20, -h * 0.88, w * 0.13, h * 0.34); // neck
+      ctx.fillRect(w * 0.22, -h * 0.92, w * 0.20, h * 0.14); // head
+      ctx.fillStyle = "#2c221a"; ctx.fillRect(w * 0.28, -h * 1.04, 3, 10); // curved prong horn
+      ctx.fillStyle = "#7a542e";
+      ctx.fillRect(-w * 0.30 + stride * 5, -h * 0.32, 3, h * 0.32);
+      ctx.fillRect(w * 0.16 - stride * 5, -h * 0.32, 3, h * 0.32);
+      return;
+    }
+    if (sp.id === "javelina") {
+      ctx.fillStyle = "#6b594b";
+      ctx.fillRect(-w * 0.36, -h * 0.54, w * 0.66, h * 0.34);
+      ctx.fillStyle = "#c9bca8"; ctx.fillRect(w * 0.04, -h * 0.54, 4, h * 0.30); // collar band
+      ctx.fillStyle = "#4d3f35"; ctx.fillRect(w * 0.26, -h * 0.46, w * 0.16, h * 0.18);
+      ctx.fillStyle = "#2e251f";
+      ctx.fillRect(-w * 0.26 + stride * 4, -h * 0.20, 4, h * 0.20);
+      ctx.fillRect(w * 0.12 - stride * 4, -h * 0.20, 4, h * 0.20);
+      return;
+    }
+    if (sp.id === "coyote") {
+      ctx.fillStyle = "#9e8560";
+      ctx.fillRect(-w * 0.34, -h * 0.46, w * 0.60, h * 0.24);
+      ctx.fillRect(-w * 0.56, -h * 0.40 + stride * 2, w * 0.24, h * 0.11); // bushy tail
+      ctx.fillRect(w * 0.22, -h * 0.58, w * 0.20, h * 0.18);
+      ctx.fillStyle = "#6b573b";
+      ctx.fillRect(-w * 0.24 + stride * 4, -h * 0.22, 3, h * 0.22);
+      ctx.fillRect(w * 0.14 - stride * 4, -h * 0.22, 3, h * 0.22);
+      return;
+    }
+    if (sp.id === "jackrabbit") {
+      const hop = Math.abs(stride) * 5;
+      ctx.fillStyle = "#b8a282";
+      ctx.fillRect(-w * 0.26, -h * 0.42 - hop, w * 0.50, h * 0.30);
+      ctx.fillRect(w * 0.12, -h * 0.80 - hop, 3, h * 0.38); // tall desert ears
+      ctx.fillRect(w * 0.19, -h * 0.78 - hop, 3, h * 0.36);
+      return;
+    }
     if (sp.id === "gator") {
       // Low armored alligator with swaying tail & legs
       ctx.fillStyle = "#3c5432";
@@ -132,13 +203,13 @@ window.MAINE_MINI = (function () {
     const ctx = canvas.getContext("2d");
     const w = canvas.width, h = canvas.height;
     const lat = opts.lat || 43;
-    const region = window.MAINE_DATA.region(lat);
+    const region = window.MAINE_DATA.region(lat, opts.lon);
     const yieldMult = opts.yieldMult || 1;
     const carryLimit = opts.carryLimit || 150;
     const onUpdate = opts.onUpdate || function () {};
     const onDone = opts.onDone || function () {};
-    const SPECIES = getHuntSpecies(lat);
-    const bgName = region === "north" ? "lm-lincoln.png" : "travel-" + region + "-v4.png";
+    const SPECIES = getHuntSpecies(lat, opts.lon);
+    const bgName = ({ desert: "travel-desert-v5.png", plains: "travel-plains-v5.png", south: "travel-south-v4.png", mid: "travel-mid-v4.png", north: "lm-lincoln.png" })[region] || "lm-lincoln.png";
     [bgName, "spr-cover-pine-v4.png", "spr-hunter.png", "spr-moose-run.png", "spr-bear-run.png", "spr-hunter-run.png", "spr-moose.png", "spr-bear.png"].forEach(img);
 
     let ammo = opts.ammo || 0;
@@ -548,8 +619,8 @@ window.MAINE_MINI = (function () {
     const onUpdate = opts.onUpdate || function () {};
     const onDone = opts.onDone || function () {};
 
-    const region = window.MAINE_DATA.region(lat);
-    const walkBg = region === "north" ? "hunt-bg.png" : "hunt-" + region + "-v4.png";
+    const region = window.MAINE_DATA.region(lat, opts.lon);
+    const walkBg = ({ desert: "hunt-desert-v5.png", plains: "hunt-plains-v5.png", south: "hunt-south-v4.png", mid: "hunt-mid-v4.png", north: "hunt-bg.png" })[region] || "hunt-bg.png";
     [walkBg, "spr-hunter.png", "spr-moose-run.png", "spr-bear-run.png", "spr-hunter-run.png", "spr-moose.png", "spr-bear.png"].forEach(img);
 
     let ammo = opts.ammo || 20;
@@ -562,7 +633,7 @@ window.MAINE_MINI = (function () {
     const animals = [];
     const pops = [];
 
-    const SPECIES = getHuntSpecies(lat);
+    const SPECIES = getHuntSpecies(lat, opts.lon);
 
     function spawnAnimal() {
       const sp = SPECIES[Math.floor(Math.random() * SPECIES.length)];

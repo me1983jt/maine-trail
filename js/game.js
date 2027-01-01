@@ -9,7 +9,7 @@
   const TOMBS_KEY = "maine_trail_tombstones_v3";
 
   let state = null;
-  let setupDraft = { step: 1, profId: "mechanic", crewSize: 5, names: DATA.DEFAULT_NAMES.slice(), month: 4 };
+  let setupDraft = { step: 1, routeId: "miami", profId: "mechanic", crewSize: 5, names: DATA.DEFAULT_NAMES.slice(), month: 4 };
   let soundOn = true;
   let audioCtx = null;
   let tick = 0;
@@ -93,18 +93,9 @@
   }
   function legDistance(fromLm, toLm) {
     if (!fromLm || !toLm) return 50;
-    // Explicit fork distances so detours genuinely cost extra miles
     const pair = fromLm.id + "->" + toLm.id;
-    const overrides = {
-      "savannah->charleston": 110, "charleston->richmond": 320,
-      "savannah->peedee": 95,      "peedee->richmond": 335,
-      "philly->nyc": 95,           "nyc->newhaven": 80,
-      "philly->newburgh": 110,     "newburgh->newhaven": 65,
-      "portland->augusta": 60,     "augusta->bangor": 80,
-      "portland->rockland": 75,    "rockland->bangor": 65
-    };
-    if (overrides[pair]) return overrides[pair];
-    return Math.max(35, Math.abs(toLm.mile - fromLm.mile));
+    if (DATA.LEG_OVERRIDES && DATA.LEG_OVERRIDES[pair]) return DATA.LEG_OVERRIDES[pair];
+    return Math.max(25, Math.abs((toLm.mile || 0) - (fromLm.mile || 0)));
   }
 
   // --- Storage: Save, Top Ten High Scores, Persistent Tombstones ---
@@ -152,25 +143,33 @@
   }
 
   // --- Weather (Latitude + Month aware: warm FL -> cold/snowy ME) ---
-  function rollWeather(month, lat) {
-    // Base temperature by latitude (25.8 FL -> 47.25 ME) and month
-    const monthCurve = [0, -18, -14, -6, 2, 10, 16, 20, 18, 11, 2, -9, -16];
-    const latDrop = (lat - 26) * 1.45;
-    let baseTemp = Math.round(74 - latDrop + (monthCurve[month] || 0) + (Math.random() * 10 - 5));
-
+  function rollWeather(month, lat, lon) {
+    const reg = DATA.region(lat, lon);
+    const season = Math.sin(((month - 3.5) / 12) * Math.PI * 2);
+    let base = 76 - (lat - 25) * 1.45 + season * 20;
+    if (reg === "desert") base += 10;
+    if (reg === "plains") base -= 4;
+    if (lat > 38.5 && lon < -118 && lon > -122) base -= 14; // Donner Pass cold!
+    const temp = Math.round(base + (Math.random() - 0.5) * 18);
     const r = Math.random();
-    let id = "cool_clear";
-    if (baseTemp >= 66) {
-      id = r < 0.45 ? "warm_clear" : (r < 0.80 ? "humid_haze" : "squall");
-    } else if (baseTemp >= 44) {
-      id = r < 0.55 ? "cool_clear" : (r < 0.85 ? "cold_rain" : "humid_haze");
-    } else if (baseTemp >= 28) {
-      id = r < 0.45 ? "frost" : (r < 0.78 ? "snow" : "cold_rain");
-    } else {
-      id = r < 0.35 ? "frost" : (r < 0.76 ? "snow" : "blizzard");
+    if (temp <= 26) {
+      if (r < 0.34) return { id: "blizzard", temp: temp - 6 };
+      if (r < 0.72) return { id: "snow", temp: temp };
+      return { id: "cold_clear", temp: temp };
     }
-    const wt = DATA.WEATHER_TYPES[id];
-    return { id: id, temp: baseTemp + wt.tempOffset };
+    if (temp <= 42) {
+      if (r < 0.28) return { id: "snow", temp: temp };
+      if (r < 0.52) return { id: "fog", temp: temp };
+      if (r < 0.72) return { id: "rain", temp: temp };
+      return { id: "cool_clear", temp: temp };
+    }
+    if (reg === "desert" && temp >= 86) {
+      return { id: r < 0.28 ? "storm" : "warm_clear", temp: temp };
+    }
+    if (r < 0.22) return { id: "storm", temp: temp - 4 };
+    if (r < 0.44) return { id: "rain", temp: temp - 2 };
+    if (r < 0.56) return { id: "fog", temp: temp };
+    return { id: temp >= 76 ? "warm_clear" : "cool_clear", temp: temp };
   }
 
   // --- Screen & Modal Management ---
@@ -240,26 +239,79 @@
       true
     );
   }
-  function openGuideModal() {
-    const html = DATA.GUIDE_PAGES.map(function (p) {
-      return '<h3>' + escapeHtml(p.title) + '</h3><p>' + escapeHtml(p.body) + '</p>';
-    }).join("");
-    openModal("CARAVAN FIELD GUIDE", html, [{ label: "Got It", cls: "btn-amber", onClick: closeModal }], true);
+  function openGuideModal(filterRoute) {
+    const active = typeof filterRoute === "string" ? filterRoute : "all";
+    const tabs = [
+      { id: "all", label: "All (" + DATA.LANDMARKS.length + ")" },
+      { id: "miami", label: "Miami" },
+      { id: "nola", label: "New Orleans" },
+      { id: "la", label: "Los Angeles" },
+      { id: "sf", label: "San Francisco" }
+    ];
+    const items = DATA.LANDMARKS.filter(function (lm) {
+      if (active === "all") return true;
+      if (active === "miami") return !lm.route;
+      if (active === "nola") return lm.route === "nola" || (!lm.route && lm.mile >= 915);
+      if (active === "la") return lm.route === "la" || (!lm.route && lm.mile >= 1355);
+      if (active === "sf") return lm.route === "sf" || (!lm.route && lm.mile >= 1595);
+      return true;
+    });
+    const html = '<div class="guide-tabs">' + tabs.map(function (t) {
+      return '<button type="button" class="btn btn-xs ' + (t.id === active ? 'btn-amber' : 'btn-olive') + '" data-gtab="' + t.id + '">' + t.label + '</button>';
+    }).join("") + '</div>' +
+    '<div class="guide-list">' + items.map(function (lm) {
+      const reg = DATA.region(lm.lat, lm.lon);
+      const badges = [lm.state, reg.toUpperCase()];
+      if (lm.store) badges.push("STORE");
+      if (lm.river) badges.push("RIVER");
+      if (lm.fork) badges.push("FORK");
+      return '<div class="guide-entry"><div class="guide-head"><strong>' + escapeHtml(lm.name) + '</strong><span>' + badges.join(" &bull; ") + '</span></div>' +
+        '<p>' + escapeHtml(lm.desc) + '</p></div>';
+    }).join("") + '</div>';
+    openModal("FIELD GUIDE — ALL " + DATA.LANDMARKS.length + " TRAIL LOCATIONS", html, [{ label: "Close", cls: "btn-amber", onClick: closeModal }], true);
+    $("modal-body").querySelectorAll("[data-gtab]").forEach(function (b) {
+      b.addEventListener("click", function () { openGuideModal(b.getAttribute("data-gtab")); });
+    });
   }
 
   // --- Setup Wizard ---
   function renderSetup() {
     const body = $("setup-body");
-    $("setup-step-label").textContent = "Step " + setupDraft.step + " of 3";
-    $("btn-setup-next").textContent = setupDraft.step < 3 ? "Next \u2192" : "Outfit Caravan \u2192";
+    const stepLbl = $("setup-step-label");
+    const nextBtn = $("btn-setup-next");
+    stepLbl.textContent = "Step " + setupDraft.step + " of 4";
+    nextBtn.textContent = setupDraft.step === 4 ? "Outfitter Store \u2192" : "Next \u2192";
+
+    const route = DATA.ROUTES[setupDraft.routeId] || DATA.ROUTES.miami;
+    const stripTitle = document.querySelector("#screen-setup .strip-title");
+    if (stripTitle) stripTitle.textContent = "CARAVAN PREPARATION \u2014 " + route.name.toUpperCase() + " (" + route.totalMiles.toLocaleString() + " MI)";
 
     if (setupDraft.step === 1) {
-      body.innerHTML = '<h2>1. Choose Your Caravan Leader (8 Backgrounds)</h2><p>Your trade determines your starting Chips in Miami, survival perk, and Top Ten score multiplier.</p>' +
-        '<div class="choice-grid choice-grid-4">' + DATA.PROFESSIONS.map(function (p) {
+      const routes = Object.keys(DATA.ROUTES).map(function (k) { return DATA.ROUTES[k]; });
+      body.innerHTML = '<h2>1. Choose Starting City &amp; Route to Fort Kent, Maine</h2>' +
+        '<p>Pick your starting region. Western cross-country routes are longer (45&ndash;50 min) with deserts, mountain passes, and higher stakes.</p>' +
+        '<div class="choice-grid choice-grid-routes">' + routes.map(function (rt) {
+          const sel = rt.id === setupDraft.routeId ? " selected" : "";
+          return '<button type="button" class="choice-card route-card' + sel + '" data-route="' + rt.id + '">' +
+            '<strong>' + escapeHtml(rt.name) + '</strong>' +
+            '<span class="tag">' + rt.totalMiles.toLocaleString() + ' mi &bull; ~' + rt.estMinutes + ' min &bull; ' + escapeHtml(rt.diff) + '</span>' +
+            '<small>' + escapeHtml(rt.desc) + '</small></button>';
+        }).join("") + '</div>';
+      body.querySelectorAll("[data-route]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          setupDraft.routeId = btn.getAttribute("data-route");
+          renderSetup();
+        });
+      });
+    } else if (setupDraft.step === 2) {
+      body.innerHTML = '<h2>2. Choose Your Caravan Leader (12 Backgrounds)</h2>' +
+        '<p>Your trade determines starting Chips, survival perks, and Top Ten score multiplier:</p>' +
+        '<div class="choice-grid choice-grid-leaders">' + DATA.PROFESSIONS.map(function (p) {
           const sel = p.id === setupDraft.profId ? " selected" : "";
-          return '<button type="button" class="choice-card' + sel + '" data-prof="' + p.id + '">' +
+          const totalC = p.chips + (route.startChipsBonus || 0);
+          return '<button type="button" class="choice-card leader-card' + sel + '" data-prof="' + p.id + '">' +
             '<strong>' + escapeHtml(p.name) + '</strong>' +
-            '<span class="tag">' + p.chips + 'c &bull; ' + p.scoreMult.toFixed(2).replace(/\.00$/, ".0") + 'x</span>' +
+            '<span class="tag">' + totalC + 'c &bull; ' + p.scoreMult.toFixed(2).replace(/\.00$/, ".0") + 'x</span>' +
             '<small>' + escapeHtml(p.perk) + '</small></button>';
         }).join("") + '</div>';
       body.querySelectorAll("[data-prof]").forEach(function (btn) {
@@ -268,16 +320,16 @@
           renderSetup();
         });
       });
-    } else if (setupDraft.step === 2) {
+    } else if (setupDraft.step === 3) {
       let opts = "";
       for (let n = 2; n <= 10; n++) {
         opts += '<option value="' + n + '"' + (n === setupDraft.crewSize ? ' selected' : '') + '>' + n + ' People</option>';
       }
       const names = setupDraft.names.slice(0, setupDraft.crewSize);
-      body.innerHTML = '<h2>2. Choose Crew Size (2–10) &amp; Names</h2>' +
+      body.innerHTML = '<h2>3. Choose Crew Size (2&ndash;10) &amp; Names</h2>' +
         '<div class="crew-size-bar"><label for="setup-crew-size">Crew Size:</label>' +
         '<select id="setup-crew-size">' + opts + '</select>' +
-        '<span style="font-weight:400;font-size:12px;color:#574634;">Larger crews haul more meat &amp; salvage faster, but eat more rations and need more winter coats.</span></div>' +
+        '<span class="crew-hint">Larger crews haul more meat &amp; salvage faster, but burn more rations and need more winter coats.</span></div>' +
         '<div class="name-grid-multi">' + names.map(function (n, idx) {
           return '<div class="name-field"><label>' + (idx === 0 ? "Leader" : "Crew #" + (idx + 1)) + '</label>' +
             '<input type="text" maxlength="16" data-nidx="' + idx + '" value="' + escapeHtml(n) + '" /></div>';
@@ -292,10 +344,11 @@
         });
       });
     } else {
-      body.innerHTML = '<h2>3. Choose Departure Month from Miami</h2><p>Later departures face brutal northern Maine blizzards — and earn a higher score multiplier!</p>' +
+      body.innerHTML = '<h2>4. Choose Departure Month from ' + escapeHtml(route.short) + '</h2>' +
+        '<p>Later departures face brutal northern Maine blizzards &mdash; and earn a higher score multiplier!</p>' +
         '<div class="choice-grid choice-grid-6">' + DATA.START_MONTHS.map(function (m) {
           const sel = m.id === setupDraft.month ? " selected" : "";
-          return '<button type="button" class="choice-card' + sel + '" data-mo="' + m.id + '">' +
+          return '<button type="button" class="choice-card month-card' + sel + '" data-mo="' + m.id + '">' +
             '<strong>' + escapeHtml(m.name) + '</strong>' +
             '<span class="tag">' + m.scoreMult + 'x Bonus</span>' +
             '<small>' + escapeHtml(m.note) + '</small></button>';
@@ -311,14 +364,17 @@
 
   function startNewRun() {
     const prof = getProfession(setupDraft.profId);
-    const startLm = getLandmark("miami");
+    const route = DATA.ROUTES[setupDraft.routeId] || DATA.ROUTES.miami;
+    const startLm = getLandmark(route.startId);
     const nextLm = getLandmark(startLm.nextId);
-    const w0 = rollWeather(setupDraft.month, startLm.lat);
+    const w0 = rollWeather(setupDraft.month, startLm.lat, startLm.lon);
     state = {
+      routeId: route.id,
+      routeTotalMiles: route.totalMiles,
       professionId: prof.id,
       startMonth: setupDraft.month,
       crewSize: setupDraft.crewSize || 5,
-      chips: prof.chips,
+      chips: prof.chips + (route.startChipsBonus || 0),
       date: { year: 2049, month: setupDraft.month, day: 1 },
       days: 0,
       miles: 0,
@@ -327,6 +383,7 @@
       legTotalMiles: legDistance(startLm, nextLm),
       legTraveled: 0,
       currentLat: startLm.lat,
+      currentLon: startLm.lon,
       atLandmark: true,
       traveling: false,
       ended: false,
@@ -338,7 +395,7 @@
       weather: w0.id,
       temp: w0.temp,
       rigHp: 100,
-      supplies: { food: prof.bonusFood || 0, fuel: 0, ammo: 0, coats: 0, medkits: 0, tires: 0, axles: 0, belts: 0 },
+      supplies: { food: prof.bonusFood || 0, fuel: 0, ammo: prof.bonusAmmo || 0, coats: 0, medkits: prof.bonusMedkits || 0, tires: prof.bonusTires || 0, axles: prof.bonusAxles || 0, belts: 0 },
       party: setupDraft.names.slice(0, setupDraft.crewSize || 5).map(function (nm, i) {
         return { name: (nm || DATA.DEFAULT_NAMES[i]).trim() || DATA.DEFAULT_NAMES[i], hp: 100, alive: true, illness: null };
       }),
@@ -347,7 +404,7 @@
       talkIdx: 0,
       log: []
     };
-    addLog("Caravan formed at Miami Ruins (Mile 0). Destination: Fort Kent Safe Haven (2,000 mi).", "good");
+    addLog("Caravan formed at " + startLm.name + " (Mile 0). Destination: Fort Kent Safe Haven (" + route.totalMiles.toLocaleString() + " mi).", "good");
     showScreen("screen-game");
     setInfoMode("journal");
     updateHud();
@@ -805,7 +862,7 @@
     const cur = getLandmark(state.currentLandmarkId);
     const next = state.nextLandmarkId ? getLandmark(state.nextLandmarkId) : null;
     openModal(
-      "EASTERN UNITED STATES — MIAMI TO FORT KENT",
+      (state.routeId && state.routeId !== "miami" ? "UNITED STATES — " + (DATA.ROUTES[state.routeId].short.toUpperCase()) + " TO FORT KENT" : "EASTERN UNITED STATES — MIAMI TO FORT KENT"),
       '<div class="map-layout"><canvas id="map-canvas" class="map-canvas" width="672" height="600"></canvas>' +
       '<aside class="map-side"><h3>The Long Road North</h3>' +
       '<p><strong>' + escapeHtml(state.atLandmark ? cur.name : "North of " + cur.shortName) + '</strong><br>' +
@@ -850,7 +907,8 @@
       return;
     }
     const defWalk = huntStyle !== "classic";
-    const regName = state.currentLat < 36 ? "Southern Marsh" : (state.currentLat < 43 ? "Mid-Atlantic Woods" : "Northern Maine");
+    const regKey = DATA.region(state.currentLat, state.currentLon);
+    const regName = ({ desert: "Southwest Desert", plains: "Great Plains", south: "Southern Marsh", mid: "Mid-Atlantic Woods", north: "Northern Maine" })[regKey] || "Wilderness";
     const carryCap = 90 + aliveCrew().length * 15;
     openModal(
       "CHOOSE HUNTING STYLE — " + regName.toUpperCase(),
@@ -900,6 +958,7 @@
     activeMini = (classic ? MINI.createClassicHuntSession : MINI.createWalkHuntSession)(hc, {
       ammo: state.supplies.ammo,
       lat: state.currentLat,
+      lon: state.currentLon,
       yieldMult: yieldMult,
       carryLimit: carryLimit,
       onUpdate: function (u) {
@@ -1024,7 +1083,8 @@
   function doPortage() {
     state.supplies.fuel = Math.max(0, state.supplies.fuel - 10);
     for (let i = 0; i < 6; i++) passCampDay(false);
-    state.miles = DATA.TOTAL_MILES;
+    const routeTotal = state.routeTotalMiles || DATA.TOTAL_MILES;
+    state.miles = routeTotal;
     closeModal();
     arriveFortKent(0);
   }
@@ -1084,7 +1144,8 @@
     state.visitedIds.push("fort_kent");
     clearSave();
 
-    state.miles = DATA.TOTAL_MILES;
+    const routeTotal = state.routeTotalMiles || DATA.TOTAL_MILES;
+    state.miles = routeTotal;
     const prof = getProfession(state.professionId);
     const moObj = DATA.START_MONTHS.find(function (m) { return m.id === (state.startMonth || 4); }) || DATA.START_MONTHS[1];
     const alive = aliveCrew().length;
@@ -1093,16 +1154,16 @@
       Math.round(state.supplies.fuel * 2) + Math.round(state.rigHp * 3) + (rapidsBonus || 0);
     const totalScore = Math.round(raw * prof.scoreMult * (moObj.scoreMult || 1));
     const leaderTag = state.party[0].name + " (" + prof.name.split(" ").pop() + ")";
-    recordHighScore({ name: leaderTag, score: totalScore, date: formatDate(state.date), survivors: alive, miles: DATA.TOTAL_MILES });
+    recordHighScore({ name: leaderTag, score: totalScore, date: formatDate(state.date), survivors: alive, miles: routeTotal });
 
     if (window.MAINE_SFX) window.MAINE_SFX.good();
     updateHud(); renderInfoPanel();
 
     openModal(
       "FORT KENT SAFE HAVEN — VICTORY!",
-      "<h3>You Made It 2,000 Miles North!</h3>" +
+      "<h3>You Made It " + routeTotal.toLocaleString() + " Miles to Fort Kent!</h3>" +
       "<p>Arrived on <strong>" + formatDate(state.date) + "</strong> after <strong>" + state.days + " days</strong> on the road.</p>" +
-      "<p><strong>Survivors:</strong> " + alive + "/" + state.party.length + " &bull; <strong>Miles:</strong> " + DATA.TOTAL_MILES + " &bull; <strong>Rapids:</strong> +" + (rapidsBonus || 0) +
+      "<p><strong>Survivors:</strong> " + alive + "/" + state.party.length + " &bull; <strong>Miles:</strong> " + routeTotal.toLocaleString() + " &bull; <strong>Rapids:</strong> +" + (rapidsBonus || 0) +
       " &bull; <strong>Multipliers:</strong> " + prof.scoreMult.toFixed(2).replace(/\.00$/, ".0") + "x &times; " + (moObj.scoreMult || 1) + "x (" + moObj.name + ")</p>" +
       "<p style='font-size:18px;font-weight:800;color:#2b1d10;'>FINAL SCORE: " + totalScore + "</p>",
       [
@@ -1122,23 +1183,25 @@
   function passCampDay(isRest) {
     state.date = advanceDate(state.date, 1);
     state.days += 1;
-    const w = rollWeather(state.date.month, state.currentLat);
+    const w = rollWeather(state.date.month, state.currentLat, state.currentLon);
     state.weather = w.id; state.temp = w.temp;
 
     const alive = aliveCrew();
     const rat = getRations();
-    const foodNeed = alive.length * rat.lbPerPerson * (getProfession(state.professionId).foodMult || 1.0);
     const prof = getProfession(state.professionId);
+    const harshBurn = (state.temp < 28 || state.temp > 95) ? 1.14 : 1.0;
+    const foodNeed = alive.length * rat.lbPerPerson * 1.38 * harshBurn * (prof.foodMult || 1.0);
     const hasFood = state.supplies.food >= foodNeed * 0.5;
     state.supplies.food = Math.max(0, state.supplies.food - foodNeed);
 
     alive.forEach(function (m) {
-      let delta = isRest ? (10 + Math.round(6 * (prof.healBonus || 0))) : rat.healthDelta;
-      if (!hasFood) delta -= 10;
-      if (state.temp < 32 && state.supplies.coats < alive.length) delta -= 8;
-      if (m.illness) delta -= 7;
+      let delta = isRest ? (5 + Math.round(4 * (prof.healBonus || 0))) : rat.healthDelta;
+      if (!hasFood) delta -= 16;
+      if (state.temp < 32 && state.supplies.coats < alive.length) delta -= (prof.coldResist ? 5 : 10);
+      if (state.temp > 96 && !isRest) delta -= 3;
+      if (m.illness) delta -= (state.temp < 30 ? 14 : 11);
       m.hp = Math.max(0, Math.min(100, m.hp + delta));
-      if (isRest && m.illness && Math.random() < 0.35 + (prof.healBonus || 0) * 0.3) {
+      if (isRest && m.illness && Math.random() < 0.28 + (prof.healBonus || 0) * 0.28) {
         addLog(m.name + " recovered from " + m.illness + ".", "good");
         m.illness = null;
       }
@@ -1187,7 +1250,8 @@
     state.traveling = true;
     updateHud();
     if (travelTimer) clearInterval(travelTimer);
-    travelTimer = setInterval(stepTravelDay, 820);
+    const rt = DATA.ROUTES[state.routeId] || DATA.ROUTES.miami;
+    travelTimer = setInterval(stepTravelDay, rt.tickMs || 820);
   }
 
   function stepTravelDay() {
@@ -1202,21 +1266,25 @@
     const wt = DATA.WEATHER_TYPES[state.weather] || DATA.WEATHER_TYPES.cool_clear;
     const baseDist = pace.milesMin + Math.random() * (pace.milesMax - pace.milesMin);
     const rigFactor = state.rigHp < 40 ? 0.72 : 1.0;
-    const speedMult = getProfession(state.professionId).speedMult || 1.0;
+    const rt = DATA.ROUTES[state.routeId] || DATA.ROUTES.miami;
+    const speedMult = (getProfession(state.professionId).speedMult || 1.0) * (rt.speedFactor || 1.0);
     const stepMi = Math.max(3, Math.round(baseDist * wt.travelMult * rigFactor * speedMult));
-    const fuelUse = +(1.15 * pace.fuelMult).toFixed(2);
+    const harshFuel = (state.temp < 28 || (state.currentLon < -104 && state.currentLat > 37)) ? 1.18 : 1.0;
+    const fuelUse = +(1.38 * pace.fuelMult * harshFuel).toFixed(2);
 
     state.supplies.fuel = Math.max(0, +(state.supplies.fuel - fuelUse).toFixed(2));
     const remLeg = Math.max(0, state.legTotalMiles - state.legTraveled);
     const actualMi = Math.min(stepMi, remLeg);
     state.legTraveled += actualMi;
-    state.miles = Math.min(DATA.TOTAL_MILES - 90, state.miles + actualMi);
+    const totalMi = state.routeTotalMiles || DATA.TOTAL_MILES;
+    state.miles = Math.min(totalMi - 65, state.miles + actualMi);
 
-    // Interpolate latitude along current leg
+    // Interpolate lat & lon along current leg
     const curLm = getLandmark(state.currentLandmarkId);
     const nextLm = getLandmark(state.nextLandmarkId);
     const frac = Math.min(1, state.legTraveled / Math.max(1, state.legTotalMiles));
     state.currentLat = curLm.lat + (nextLm.lat - curLm.lat) * frac;
+    state.currentLon = (curLm.lon || -80) + ((nextLm.lon || -80) - (curLm.lon || -80)) * frac;
 
     passCampDay(false);
     if (state.ended) return;
@@ -1229,6 +1297,7 @@
       pauseTravel();
       state.currentLandmarkId = nextLm.id;
       state.currentLat = nextLm.lat;
+      state.currentLon = nextLm.lon;
       state.atLandmark = true;
       state.talkIdx = 0;
       if (state.visitedIds.indexOf(nextLm.id) === -1) state.visitedIds.push(nextLm.id);
@@ -1258,7 +1327,7 @@
     }
 
     // Random trail events (~11% per day)
-    if (Math.random() < 0.21) {
+    if (Math.random() < 0.33) {
       triggerRandomEvent();
     }
 
@@ -1394,8 +1463,8 @@
     clearSave();
     openModal(
       "CARAVAN LOST",
-      "<p>All five members of your caravan perished along the Long Road North at <strong>Mile " + Math.round(state.miles) + "</strong>.</p>" +
-      "<p>Fort Kent Safe Haven was " + Math.max(0, DATA.TOTAL_MILES - Math.round(state.miles)) + " miles further north.</p>",
+      "<p>Every member of your caravan perished along the Long Road North at <strong>Mile " + Math.round(state.miles) + "</strong>.</p>" +
+      "<p>Fort Kent Safe Haven was " + Math.max(0, (state.routeTotalMiles || DATA.TOTAL_MILES) - Math.round(state.miles)) + " miles further north.</p>",
       [{ label: "Return to Title", cls: "btn-amber", onClick: function () { closeModal(); refreshTitleSaveBtn(); showScreen("screen-title"); } }],
       false
     );
@@ -1499,7 +1568,7 @@
       else showScreen("screen-title");
     });
     $("btn-setup-next").addEventListener("click", function () {
-      if (setupDraft.step < 3) { setupDraft.step += 1; renderSetup(); }
+      if (setupDraft.step < 4) { setupDraft.step += 1; renderSetup(); }
       else startNewRun();
     });
 
@@ -1552,8 +1621,8 @@
       openHunt: openHuntModal,
       openTopTen: openTopTenModal,
       setInfo: setInfoMode,
-      startQuickRun: function (month, profId, crewSize) {
-        setupDraft = { step: 3, profId: profId || "mechanic", crewSize: crewSize || 5, names: DATA.DEFAULT_NAMES.slice(), month: month || 4 };
+      startQuickRun: function (month, profId, crewSize, routeId) {
+        setupDraft = { step: 4, routeId: routeId || "miami", profId: profId || "mechanic", crewSize: crewSize || 5, names: DATA.DEFAULT_NAMES.slice(), month: month || 4 };
         startNewRun();
         buyStarterKit(1.0);
         closeModal();

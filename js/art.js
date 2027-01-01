@@ -41,7 +41,7 @@ window.MAINE_ART = (function () {
       if (el) el.innerHTML = ICONS[k];
     });
     // Preload core sprites
-    ["map-east-v5.png", "travel-south-v4.png", "travel-mid-v4.png", "title.png", "travel-sky.png", "travel-pines.png", "spr-rig.png", "spr-compass.png", "spr-goose.png"].forEach(img);
+    ["map-east-v5.png", "map-us-v5.png", "travel-desert-v5.png", "travel-plains-v5.png", "travel-south-v4.png", "travel-mid-v4.png", "title.png", "travel-sky.png", "travel-pines.png", "spr-rig.png", "spr-compass.png", "spr-goose.png"].forEach(img);
   }
 
   function drawRigSprite(ctx, x, y, tick, moving, hasFuel, snowing) {
@@ -111,6 +111,16 @@ window.MAINE_ART = (function () {
       ctx.arc(18, 8, 9, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Warm headlight cone in snow or rolling dusk
+    if (moving || snowing) {
+      const grad = ctx.createLinearGradient(28, -4, 108, 12);
+      grad.addColorStop(0, snowing ? "rgba(255,244,196,0.34)" : "rgba(255,238,180,0.18)");
+      grad.addColorStop(1, "rgba(255,244,196,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(28, -8); ctx.lineTo(108, -22); ctx.lineTo(108, 22); ctx.lineTo(28, 2);
+      ctx.closePath(); ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -171,9 +181,12 @@ window.MAINE_ART = (function () {
     } else {
       // Regional highway backdrop; mirrored tiles avoid visible seams.
       const scroll = state.traveling ? tick * 2.1 : state.miles * 4;
-      const region = window.MAINE_DATA.region(lat);
-      const backdrop = img(region === "south" ? "travel-south-v4.png" : (region === "mid" ? "travel-mid-v4.png" : "travel-pines.png"));
-      ctx.fillStyle = region === "south" ? "#5a9eb5" : (region === "mid" ? "#9b9584" : "#8fa8b5");
+      const lon = typeof state.currentLon === "number" ? state.currentLon : (curLm.lon || -80);
+      const region = window.MAINE_DATA.region(lat, lon);
+      const bgMap = { desert: "travel-desert-v5.png", plains: "travel-plains-v5.png", south: "travel-south-v4.png", mid: "travel-mid-v4.png", north: "travel-pines.png" };
+      const skyMap = { desert: "#c99764", plains: "#93adc2", south: "#5a9eb5", mid: "#9b9584", north: "#8fa8b5" };
+      const backdrop = img(bgMap[region] || "travel-pines.png");
+      ctx.fillStyle = skyMap[region] || "#8fa8b5";
       ctx.fillRect(0, 0, w, h * 0.7);
       if (ready(backdrop)) {
         const ph = Math.round(h * (region === "north" ? 0.62 : 0.72));
@@ -196,8 +209,9 @@ window.MAINE_ART = (function () {
       }
 
       // Ground & Highway
-      const snowyGround = lat >= 43;
-      ctx.fillStyle = snowyGround ? "#cfdbe0" : (lat < 36 ? "#788747" : "#79694b");
+      const snowyGround = lat >= 43 || (weather.snow > 0);
+      const groundMap = { desert: "#b48252", plains: "#9e8f57", south: "#788747", mid: "#79694b", north: "#cfdbe0" };
+      ctx.fillStyle = snowyGround ? "#cfdbe0" : (groundMap[region] || "#79694b");
       ctx.fillRect(0, h * 0.58, w, h * 0.42);
 
       // Asphalt highway band
@@ -269,7 +283,7 @@ window.MAINE_ART = (function () {
     ctx.fillRect(w - 132, h - 22, 126, 17);
     ctx.fillStyle = "#f2d28b";
     ctx.font = "bold 11px sans-serif";
-    ctx.fillText("MILE " + Math.round(state.miles) + " / " + window.MAINE_DATA.TOTAL_MILES, w - 125, h - 10);
+    ctx.fillText("MILE " + Math.round(state.miles) + " / " + (state.routeTotalMiles || window.MAINE_DATA.TOTAL_MILES), w - 125, h - 10);
   }
 
   // Intermediate points follow the approximate I-95, US-1 and inland corridors.

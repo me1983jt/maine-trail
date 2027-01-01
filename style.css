@@ -609,3 +609,134 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
   .choice-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .choice-grid-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+
+/* === v5b: PHONE LANDSCAPE READABILITY, PAINTED SURFACES & 4-ROUTE SETUP === */
+.setup-shell { display: flex; flex-direction: column; height: 100%; }
+.setup-body {
+  flex: 1; display: flex; flex-direction: column; overflow-y: auto;
+  padding: clamp(10px, 1.8vw, 18px) clamp(12px, 2.2vw, 24px);
+  background-image: url('assets/ui-paper.png');
+  background-size: 256px 256px;
+}
+.setup-body h2 {
+  margin: 0 0 6px; font-family: Georgia, serif;
+  font-size: clamp(17px, 2.2vw, 24px); color: #1e140b;
+}
+.setup-body > p {
+  margin: 0 0 10px; font-size: clamp(13px, 1.4vw, 15px); color: #3c2c1c;
+}
+.choice-grid {
+  flex: 1; display: grid; gap: clamp(8px, 1.2vw, 14px);
+  align-content: stretch;
+}
+.choice-grid-routes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.choice-grid-leaders { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.choice-grid-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.choice-card {
+  display: flex; flex-direction: column; justify-content: center; text-align: left;
+  padding: clamp(10px, 1.4vw, 16px) clamp(12px, 1.5vw, 18px);
+  background: rgba(250, 244, 230, 0.92);
+  border: 2px solid #8a6c49; border-radius: 6px; cursor: pointer;
+  color: #1f160d; box-shadow: inset 0 1px 0 rgba(255,255,255,0.65), 0 2px 4px rgba(0,0,0,0.16);
+}
+.choice-card.selected {
+  background: #fff4d6; border-color: #b86f16;
+  box-shadow: 0 0 0 2px #e59a32, 0 3px 8px rgba(0,0,0,0.22);
+}
+.choice-card strong { font-size: clamp(14.5px, 1.7vw, 18px); color: #1b1208; margin-bottom: 3px; }
+.choice-card .tag { font-size: clamp(12px, 1.3vw, 14px); font-weight: 800; color: #8c4d0e; margin-bottom: 4px; }
+.choice-card small { font-size: clamp(12px, 1.25vw, 14px); line-height: 1.35; color: #3a2b1d; }
+
+.crew-size-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  margin-bottom: 10px; font-size: clamp(14px, 1.5vw, 16px); font-weight: 700; color: #1f160d;
+}
+.crew-size-bar select {
+  font-size: clamp(14px, 1.5vw, 16px); font-weight: 700; padding: 6px 12px;
+  border: 2px solid #5b3d26; border-radius: 5px; background: #fbf5e6; color: #1c130a;
+}
+.crew-hint { font-weight: 500; font-size: clamp(12px, 1.3vw, 14px); color: #4a3826; }
+.name-grid-multi {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 12px;
+}
+.name-field label { display: block; font-size: 12.5px; font-weight: 700; color: #3c2b1a; margin-bottom: 2px; }
+.name-field input {
+  width: 100%; padding: 7px 9px; font-size: 14px; font-weight: 600;
+  border: 2px solid #7d5f3e; border-radius: 5px; background: #fffaf0; color: #1c130a;
+}
+
+/* Painted surface polish for HUD, modals, and buttons */
+.top-strip, .setup-footer, .bottom-strip {
+  background-image: linear-gradient(180deg, rgba(45,53,40,0.92), rgba(29,35,26,0.96)), url('assets/ui-olive.png');
+  background-size: auto, 128px 128px;
+}
+.modal-head {
+  background-image: linear-gradient(180deg, rgba(91,61,38,0.88), rgba(56,36,21,0.94)), url('assets/ui-wood.png');
+  background-size: auto, 160px 160px;
+}
+.journal-panel, .modal-body {
+  background-image: linear-gradient(rgba(237,226,203,0.90), rgba(226,212,184,0.92)), url('assets/ui-paper.png');
+  background-size: auto, 256px 256px;
+  color: #1c130a;
+}
+.info-body { font-size: clamp(13.5px, 1.45vw, 15.5px); line-height: 1.45; }
+.log-item { font-size: clamp(13px, 1.35vw, 14.5px); padding: 4px 0; }
+.store-table { width: 100%; border-collapse: collapse; font-size: clamp(13px, 1.4vw, 15px); }
+.store-table td, .store-table th { padding: 6px 5px; }
+.qty-btn { min-width: 32px; min-height: 30px; font-size: 13px; font-weight: 800; padding: 3px 7px; }
+
+/* Field Guide modal tabs & scrollable location cards */
+.guide-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.guide-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; max-height: 58dvh; overflow-y: auto; padding-right: 4px; }
+.guide-entry {
+  background: rgba(252,246,233,0.9); border: 1.5px solid #967954; border-radius: 5px; padding: 8px 10px;
+}
+.guide-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 4px; }
+.guide-head strong { font-size: 13.5px; color: #1d140a; }
+.guide-head span { font-size: 10.5px; font-weight: 800; color: #7a4612; white-space: nowrap; }
+.guide-entry p { margin: 0; font-size: 12.5px; line-height: 1.35; color: #36281a; }
+
+/* Phone Landscape (e.g. 800x360 CSS px / 1600x720 @ 2x DPR) */
+@media (max-width: 960px), (max-height: 520px) {
+  html, body { font-size: 14px; }
+  .choice-grid-leaders { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .choice-grid-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .choice-card { padding: 9px 11px; }
+  .choice-card strong { font-size: 15px; }
+  .choice-card .tag { font-size: 12.5px; }
+  .choice-card small { font-size: 12.5px; }
+  .modal-card { width: min(96vw, 860px); max-height: 94dvh; }
+  .store-table { font-size: 13.5px; }
+  .qty-btn { min-width: 34px; min-height: 32px; font-size: 13.5px; }
+  .hud-icon-btn { min-height: 40px; font-size: 11px; padding: 4px 2px; }
+  .info-title { font-size: 14px; }
+  .info-body { font-size: 13.5px; }
+  .bottom-strip { font-size: 12.5px; }
+  .btn { padding: 8px 13px; font-size: 13.5px; }
+}
+
+
+/* === v5b1: 12 LEADERS (2x6 BIG READABLE CARDS WITH VERTICAL SCROLL) === */
+.choice-grid-leaders {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  align-content: start !important;
+  overflow-y: auto;
+  padding-right: 4px;
+  gap: clamp(10px, 1.4vw, 14px) !important;
+}
+.choice-grid-leaders .leader-card {
+  min-height: clamp(82px, 14dvh, 118px);
+  padding: clamp(12px, 1.6vw, 18px) clamp(14px, 1.8vw, 20px) !important;
+}
+.choice-grid-leaders .leader-card strong {
+  font-size: clamp(16px, 2.0vw, 21px) !important;
+}
+.choice-grid-leaders .leader-card .tag {
+  font-size: clamp(13px, 1.5vw, 16px) !important;
+}
+.choice-grid-leaders .leader-card small {
+  font-size: clamp(13px, 1.4vw, 15.5px) !important;
+  line-height: 1.38 !important;
+}
