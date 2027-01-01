@@ -71,6 +71,7 @@
   let travelTimer = null;
   let animTick = 0;
   let activeHunt = null;
+  let activeRapids = null;
 
   // DOM helpers
   const $ = function (id) { return document.getElementById(id); };
@@ -266,6 +267,10 @@
       activeHunt.stop();
       activeHunt = null;
     }
+    if (activeRapids) {
+      activeRapids.stop();
+      activeRapids = null;
+    }
     $("modal-backdrop").classList.add("hidden");
     updateHud();
   }
@@ -372,7 +377,10 @@
       log: [],
       traveling: false,
       visualScroll: 0,
-      finished: false
+      finished: false,
+      finaleDone: false,
+      rapidsBonus: 0,
+      rapidsHits: 0
     };
     addLog("Assembled the Iron Sled in the Portland Ruins. Stock up at Casco Outpost before rolling north.", "good");
     showScreen("screen-game");
@@ -405,6 +413,7 @@
       titleEl.textContent = state.atLandmark ? lm.name.toUpperCase() : "NORTHBOUND ON I-95";
       if (state.atLandmark) {
         infoPages.push(
+          '<img class="landmark-art" src="assets/lm-' + lm.id + '.png" alt="" />' +
           '<p><strong>' + escapeHtml(lm.name) + '</strong> (Mile ' + lm.mile + ')</p>' +
           '<p>' + escapeHtml(lm.blurb) + '</p>' +
           (lm.type === "outpost" ? '<p><em>Trading Post available — tap <strong>Buy/Trade</strong> to stock up.</em></p>' : '') +
@@ -775,7 +784,7 @@
     renderRiver();
   }
 
-  // Hunting Minigame Modal
+  // Walk-and-aim hunting
   function openHuntModal() {
     if (state.ammo <= 0) {
       openModal("NO RIFLE AMMO", "<p>You have 0 rifle shells left. Trade or buy Ammo at an outpost before hunting.</p>", [
@@ -788,13 +797,27 @@
       '<div class="hunt-hud">' +
       '<span id="hunt-ammo">Ammo: ' + state.ammo + '</span>' +
       '<span id="hunt-meat">Haul: 0 / 100 lb</span>' +
-      '<span id="hunt-time">Time: 25s</span>' +
+      '<span id="hunt-time">Time: 45s</span>' +
       '</div>' +
-      '<canvas id="hunt-canvas" width="640" height="240"></canvas>' +
-      '<p style="margin:0;font-size:12px;color:#463a2b;">Tap or click directly on moving Maine wildlife to fire. Carry limit back to the Iron Sled is 100 lb.</p>' +
+      '<div class="hunt-stage">' +
+      '<canvas id="hunt-canvas" width="640" height="400"></canvas>' +
+      '<div id="hunt-joystick" class="joystick" aria-label="Move"><div id="hunt-knob" class="knob"></div></div>' +
+      '<div class="aim-pad" aria-label="Aim">' +
+      '<button type="button" data-aim="0,-1">N</button>' +
+      '<button type="button" data-aim="1,-1">NE</button>' +
+      '<button type="button" data-aim="1,0">E</button>' +
+      '<button type="button" data-aim="1,1">SE</button>' +
+      '<button type="button" data-aim="0,1">S</button>' +
+      '<button type="button" data-aim="-1,1">SW</button>' +
+      '<button type="button" data-aim="-1,0">W</button>' +
+      '<button type="button" data-aim="-1,-1">NW</button>' +
+      '<button type="button" id="hunt-fire" class="fire-btn">Fire</button>' +
+      '</div>' +
+      '</div>' +
+      '<p class="mini-help">Walk with the left stick, tap the snow, or WASD. Aim with the right pad or arrow keys. Fire sends a shot that stops on trees, rocks, logs, and wrecks. Carry limit 100 lb.</p>' +
       '</div>';
 
-    openModal("WOODS HUNT — TAP TARGETS TO SHOOT", html, [
+    openModal("WOODS HUNT — WALK AND AIM", html, [
       {
         label: "End Hunt Early",
         cls: "btn-amber",
@@ -803,29 +826,117 @@
         }
       }
     ], false);
+    $("modal-card").classList.add("modal-wide");
 
     const canvas = $("hunt-canvas");
     const yieldMult = state.professionId === "logger" ? 1.25 : 1.0;
-    activeHunt = ART.createHuntingSession(
-      canvas,
-      state.ammo,
-      yieldMult,
-      function (u) {
+    activeHunt = window.MAINE_MINI.createWalkHunt(canvas, {
+      ammo: state.ammo,
+      yieldMult: yieldMult,
+      seconds: 45,
+      onUpdate: function (u) {
         if ($("hunt-ammo")) $("hunt-ammo").textContent = "Ammo: " + u.ammo;
         if ($("hunt-meat")) $("hunt-meat").textContent = "Haul: " + u.meat + " / 100 lb";
         if ($("hunt-time")) $("hunt-time").textContent = "Time: " + u.timeLeft + "s";
       },
-      function (res) {
+      onDone: function (res) {
         activeHunt = null;
         state.ammo = res.ammoLeft;
         state.food += res.meatCarried;
         passCampDay(false);
         addLog("Hunted the spruce woods: fired " + res.shots + " shells, hauled back " + res.meatCarried + " lb of fresh meat.", res.meatCarried > 0 ? "good" : "warn");
+        $("modal-card").classList.remove("modal-wide");
         openModal("HUNT COMPLETE", '<p>Shots fired: <strong>' + res.shots + '</strong> &bull; Hits: <strong>' + res.hits + '</strong></p><p>Meat brought back to the Iron Sled: <strong>' + res.meatCarried + ' lb</strong>' + (res.rawMeat > 100 ? ' (capped at 100 lb carry limit)' : '') + '.</p>', [
           { label: "Back to Trail", cls: "btn-amber", onClick: closeModal }
         ], true);
       }
-    );
+    });
+    window.MAINE_HUNT = activeHunt;
+  }
+
+  const GUIDE_COST = 70;
+  const PORTAGE_FUEL = 16;
+  const PORTAGE_FOOD = 50;
+
+  function openFinaleChoice() {
+    pauseTravel();
+    const html =
+      '<img class="landmark-art" src="assets/rapids.png" alt="" />' +
+      '<p><strong>The St. John River</strong> is the last road to Fort Kent. The old highway bridge is down, and the river runs fast between ice and rock.</p>' +
+      '<p>Raft the rapids yourself for a chance at a clean-run bonus, hire a river guide for <strong>' + GUIDE_COST + ' Chips</strong>, or portage the Iron Sled along the old road. Portage costs <strong>' + PORTAGE_FUEL + ' gal diesel</strong>, <strong>' + PORTAGE_FOOD + ' lb food</strong>, and 4 days.</p>';
+    openModal("FINAL LEG — ST. JOHN RIVER", html, [
+      { label: "Raft the Rapids", cls: "btn-amber", onClick: function () { startRapids(false); } },
+      { label: "Hire Guide (" + GUIDE_COST + " Chips)", cls: "btn-journal", disabled: state.chips < GUIDE_COST, onClick: function () {
+        state.chips -= GUIDE_COST;
+        addLog("Paid " + GUIDE_COST + " Chips for a St. John river guide.", "good");
+        startRapids(true);
+      } },
+      { label: "Portage by Road", cls: "btn-steel", onClick: doPortage }
+    ], false);
+  }
+
+  function doPortage() {
+    state.fuel = Math.max(0, state.fuel - PORTAGE_FUEL);
+    state.food = Math.max(0, state.food - PORTAGE_FOOD);
+    for (let i = 0; i < 4; i++) passCampDay(false);
+    state.finaleDone = true;
+    state.rapidsBonus = 0;
+    addLog("Portaged the Iron Sled around the St. John rapids. Lost fuel, food, and 4 days.", "warn");
+    arriveFortKent();
+  }
+
+  function startRapids(guided) {
+    const html =
+      '<div class="hunt-wrap">' +
+      '<div class="hunt-hud"><span id="rapids-progress">Run: 0%</span><span id="rapids-hits">Hits: 0</span><span>' + (guided ? "Guide steering" : "Steer left / right") + '</span></div>' +
+      '<canvas id="rapids-canvas" width="640" height="400"></canvas>' +
+      '<div class="rapids-controls">' +
+      '<button type="button" id="rapids-left" class="btn btn-steel btn-lg">◀ Left</button>' +
+      '<button type="button" id="rapids-right" class="btn btn-steel btn-lg">Right ▶</button>' +
+      '</div>' +
+      '<p class="mini-help">Hold Left or Right, or use arrow keys. Avoid rocks, ice floes, wrecks, and whirlpools.</p>' +
+      '</div>';
+    openModal(guided ? "ST. JOHN RAPIDS — GUIDED" : "ST. JOHN RAPIDS", html, [], false);
+    $("modal-card").classList.add("modal-wide");
+    activeRapids = window.MAINE_MINI.createRapids($("rapids-canvas"), {
+      guided: guided,
+      distance: 2200,
+      onUpdate: function (u) {
+        if ($("rapids-progress")) $("rapids-progress").textContent = "Run: " + Math.round(u.progress * 100) + "%";
+        if ($("rapids-hits")) $("rapids-hits").textContent = "Hits: " + u.hits;
+      },
+      onHit: function (kind, hits) {
+        const foodLoss = Math.min(state.food, kind === "wreck" ? 28 : 16);
+        const fuelLoss = Math.min(state.fuel, kind === "ice" ? 4 : 2);
+        state.food -= foodLoss;
+        state.fuel -= fuelLoss;
+        const v = pickRandomAlive();
+        if (v) v.hp = Math.max(1, v.hp - (kind === "whirl" ? 8 : 6));
+        addLog("Hit a " + kind + " on the St. John. Lost " + foodLoss + " lb food and " + fuelLoss + " gal diesel.", "bad");
+      },
+      onDone: function (res) {
+        activeRapids = null;
+        state.finaleDone = true;
+        state.rapidsHits = res.hits;
+        state.rapidsBonus = (!guided && res.clean) ? 450 : 0;
+        if (state.rapidsBonus) addLog("Clean run through the St. John rapids. Bonus +" + state.rapidsBonus + ".", "good");
+        else addLog("Reached the Fort Kent landing after " + res.hits + " rapids hit" + (res.hits === 1 ? "" : "s") + ".", res.hits ? "warn" : "good");
+        $("modal-card").classList.remove("modal-wide");
+        arriveFortKent();
+      }
+    });
+    window.MAINE_RAPIDS = activeRapids;
+  }
+
+  function arriveFortKent() {
+    const goal = DATA.LANDMARKS[DATA.LANDMARKS.length - 1];
+    state.miles = goal.mile;
+    state.landmarkIndex = DATA.LANDMARKS.length - 1;
+    state.atLandmark = true;
+    state.traveling = false;
+    setInfoMode("landmark");
+    updateHud();
+    showVictoryScreen();
   }
 
   // Rest Modal
@@ -945,9 +1056,18 @@
   function startTravel() {
     if (!state || state.finished) return;
     const lm = DATA.LANDMARKS[state.landmarkIndex];
+    const presque = DATA.LANDMARKS.find(function (x) { return x.id === "presque_isle"; });
+    if (!state.finaleDone && presque && state.crossedRivers.presque_isle && state.miles >= presque.mile && lm && lm.id === "fort_kent") {
+      openFinaleChoice();
+      return;
+    }
     if (state.atLandmark) {
       if (lm.type === "river" && !state.crossedRivers[lm.id]) {
         openRiverCrossing(lm);
+        return;
+      }
+      if (lm.id === "presque_isle" && state.crossedRivers[lm.id] && !state.finaleDone) {
+        openFinaleChoice();
         return;
       }
       if (lm.type === "goal") {
@@ -1257,7 +1377,8 @@
     const rigPts = Math.round(state.rigHp * 4);
     const supplyPts = Math.round(state.food * 0.5 + state.fuel * 3 + state.parts * 40 + state.meds * 40 + state.ammo * 1 + state.gear * 20);
     const chipPts = Math.round(state.chips * 0.5);
-    const rawTotal = survPts + rigPts + supplyPts + chipPts;
+    const rapidsPts = state.rapidsBonus || 0;
+    const rawTotal = survPts + rigPts + supplyPts + chipPts + rapidsPts;
     const finalScore = Math.round(rawTotal * prof.multiplier);
     setHighScore(finalScore);
 
@@ -1269,6 +1390,7 @@
       '<tr><td>Iron Sled Condition (' + state.rigHp + '%)</td><td>' + rigPts + '</td></tr>' +
       '<tr><td>Remaining Supplies</td><td>' + supplyPts + '</td></tr>' +
       '<tr><td>Remaining ' + DATA.CURRENCY + ' (' + state.chips + ')</td><td>' + chipPts + '</td></tr>' +
+      '<tr><td>St. John rapids bonus</td><td>' + rapidsPts + '</td></tr>' +
       '<tr><td>Profession Multiplier (' + escapeHtml(prof.name) + ')</td><td>&times; ' + prof.multiplier.toFixed(1) + '</td></tr>' +
       '<tr class="score-total"><td><strong>FINAL TRAIL SCORE</strong></td><td><strong>' + finalScore + '</strong></td></tr>' +
       '</table>';
@@ -1287,15 +1409,28 @@
   }
 
   // Main animation loop for title & travel canvases
+  function fitCanvas(canvas) {
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(320, Math.round(rect.width));
+    const h = Math.max(200, Math.round(rect.height));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }
+
   function animationLoop() {
     animTick += 1;
     if ($("screen-title").classList.contains("screen-active")) {
+      fitCanvas($("title-canvas"));
       ART.renderTitleScene($("title-canvas"), animTick);
     } else if ($("screen-game").classList.contains("screen-active") && state) {
       if (state.traveling) {
         const paceSpeed = state.pace === "grueling" ? 3.2 : state.pace === "hard" ? 2.3 : 1.5;
         state.visualScroll = (state.visualScroll || 0) + (state.fuel > 0 ? paceSpeed : 0.6);
       }
+      fitCanvas($("travel-canvas"));
       ART.renderTravelScene($("travel-canvas"), state, animTick);
     }
     requestAnimationFrame(animationLoop);

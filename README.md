@@ -22,3 +22,9 @@ cd ~/Projects/maine-trail
 python3 -m http.server 8080
 ```
 Then open `http://localhost:8080` in your browser.
+
+
+## v2 additions
+- Walk-and-aim hunt: move with the left stick, tap-to-move, or WASD. Aim in 8 directions with the right pad or arrow keys, then Fire. Shots travel and stop on trees, rocks, logs, and wrecks. Animals wander and flee. Ammo, a timer, and the 100 lb carry limit are kept.
+- St. John rapids finale: after the Aroostook crossing at Presque Isle, the last leg to Fort Kent is a raft run on the St. John River. Fort Kent sits on the St. John, so that river is the natural last stretch rather than the Allagash, which lies west of this corridor. Before the run you can raft yourself, hire a river guide (70 Chips), or portage by the old road (fuel, food, and 4 days). Hits cost supplies and crew health. A clean self-steered run adds a score bonus.
+- Scene art is original low-resolution 320x200 VGA-style pixel art, scaled up crisply. Landmark scenes appear in the journal when you arrive.

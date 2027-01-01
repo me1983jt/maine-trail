@@ -340,7 +340,11 @@ window.MAINE_DATA = {
     },
     {
       title: "5. HUNTING & TRADING",
-      body: "Tap Hunt along the trail to enter the snowy woods. Tap or click wildlife directly to fire a rifle shell. You can haul back up to 100 lbs of meat per trip. At Outposts (Portland, Augusta, Bangor, Houlton), open Buy/Trade to restock—or watch for roadside trade offers between landmarks."
+      body: "Tap Hunt to walk the snowy woods. Use the left stick, tap the ground, or WASD to walk. Aim with the right pad or arrow keys, then Fire. Shots travel and stop on trees, rocks, logs, and wrecks. Animals wander and flee. You can haul back up to 100 lb of meat. At Outposts (Portland, Augusta, Bangor, Houlton), open Buy/Trade to restock—or watch for roadside trade offers between landmarks."
+    },
+    {
+      title: "6. ST. JOHN RAPIDS",
+      body: "After the Aroostook crossing at Presque Isle, the last leg to Fort Kent is a run down the St. John River. You can raft the rapids yourself, pay a river guide to steer, or portage the Iron Sled by the old road for fuel, food, and days. Rocks, ice floes, wrecks, and whirlpools can cost supplies and crew health. A clean raft run earns a score bonus."
     }
   ]
 };

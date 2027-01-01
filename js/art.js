@@ -194,6 +194,18 @@ window.MAINE_ART = (function () {
     const w = canvas.width;
     const h = canvas.height;
 
+    const titleImg = window.MAINE_MINI && window.MAINE_MINI.img("title.png");
+    if (titleImg && window.MAINE_MINI.ready(titleImg)) {
+      window.MAINE_MINI.drawCover(ctx, titleImg, w, h, 0);
+      ctx.fillStyle = "rgba(240, 248, 255, 0.7)";
+      for (let s = 0; s < 40; s++) {
+        const sx = ((s * 97 + tick * (1.1 + (s % 3) * 0.3)) % w);
+        const sy = ((s * 53 + tick * (1.4 + (s % 4) * 0.3)) % h);
+        ctx.fillRect(sx, sy, 2, 2);
+      }
+      return;
+    }
+
     // Sky gradient
     const sky = ctx.createLinearGradient(0, 0, 0, h * 0.7);
     sky.addColorStop(0, "#0b141d");
@@ -279,6 +291,54 @@ window.MAINE_ART = (function () {
     const moving = !!state.traveling;
     const scroll = state.visualScroll || 0;
 
+    const skyImg = window.MAINE_MINI && window.MAINE_MINI.img("travel-sky.png");
+    const pineImg = window.MAINE_MINI && window.MAINE_MINI.img("travel-pines.png");
+    const painted = skyImg && window.MAINE_MINI.ready(skyImg);
+
+    // When stopped at a landmark, show its painted scene behind the rig.
+    const showLm = state.atLandmark ? window.MAINE_DATA.LANDMARKS[state.landmarkIndex] : null;
+    if (showLm) {
+      const lmImg = window.MAINE_MINI && window.MAINE_MINI.img("lm-" + showLm.id + ".png");
+      if (lmImg && window.MAINE_MINI.ready(lmImg)) {
+        window.MAINE_MINI.drawCover(ctx, lmImg, w, h, 0);
+        drawIronSled(ctx, w * 0.22, h * 0.90, tick, false, state.fuel > 0);
+        ctx.fillStyle = "rgba(15, 20, 24, 0.68)";
+        ctx.fillRect(8, 8, 165, 22);
+        ctx.fillStyle = "#efe4c8";
+        ctx.font = "bold 11px sans-serif";
+        ctx.fillText("MILE " + Math.floor(state.miles) + " / " + window.MAINE_DATA.TOTAL_MILES, 15, 23);
+        return;
+      }
+    }
+
+    if (painted) {
+      window.MAINE_MINI.drawCover(ctx, skyImg, w, h, -((scroll * 0.08) % 40));
+      if (pineImg && window.MAINE_MINI.ready(pineImg)) {
+        const bandH = h * 0.42;
+        const srcY = pineImg.naturalHeight * 0.42;
+        const srcH = pineImg.naturalHeight * 0.58;
+        const tileW = w;
+        const off = (scroll * 0.35) % tileW;
+        ctx.save();
+        ctx.globalAlpha = 0.92;
+        for (let x = -off - tileW; x < w + tileW; x += tileW) {
+          ctx.drawImage(pineImg, 0, srcY, pineImg.naturalWidth, srcH, x, h * 0.34, tileW, bandH);
+        }
+        ctx.restore();
+      }
+      const weatherTint = {
+        blizzard: "rgba(220, 232, 240, 0.28)",
+        snow: "rgba(210, 226, 236, 0.12)",
+        toxic: "rgba(150, 176, 90, 0.22)",
+        mud: "rgba(90, 78, 52, 0.16)",
+        overcast: "rgba(40, 52, 60, 0.12)"
+      };
+      if (weatherTint[weather]) {
+        ctx.fillStyle = weatherTint[weather];
+        ctx.fillRect(0, 0, w, h);
+      }
+    }
+
     // Sky palette by weather
     const palettes = {
       clear: ["#13293d", "#3a607a", "#9ec0d6"],
@@ -290,12 +350,14 @@ window.MAINE_ART = (function () {
       toxic: ["#202b22", "#4e6147", "#9fb086"]
     };
     const pal = palettes[weather] || palettes.clear;
-    const sky = ctx.createLinearGradient(0, 0, 0, h * 0.62);
-    sky.addColorStop(0, pal[0]);
-    sky.addColorStop(0.6, pal[1]);
-    sky.addColorStop(1, pal[2]);
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, h);
+    if (!painted) {
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.62);
+      sky.addColorStop(0, pal[0]);
+      sky.addColorStop(0.6, pal[1]);
+      sky.addColorStop(1, pal[2]);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+    }
 
     // Sun/moon disc on clear/blackflies
     if (weather === "clear" || weather === "blackflies") {
@@ -306,6 +368,7 @@ window.MAINE_ART = (function () {
     }
 
     // Distant ridge (parallax 0.15)
+    if (!painted) {
     ctx.fillStyle = weather === "toxic" ? "#2d3b2f" : "#2b3e4d";
     ctx.beginPath();
     ctx.moveTo(0, h * 0.62);
@@ -318,6 +381,7 @@ window.MAINE_ART = (function () {
     ctx.lineTo(0, h);
     ctx.closePath();
     ctx.fill();
+    }
 
     // Ground (snow or mud)
     const isMud = weather === "mud" || weather === "blackflies";
@@ -335,9 +399,11 @@ window.MAINE_ART = (function () {
 
     // Background pines (parallax 0.5)
     const snowAmt = isMud ? 0.05 : 0.9;
+    if (!(pineImg && window.MAINE_MINI && window.MAINE_MINI.ready(pineImg))) {
     for (let i = 0; i < 12; i++) {
       const px = ((i * 74 - scroll * 0.5) % (w + 110) + (w + 110)) % (w + 110) - 55;
       drawPine(ctx, px, h * 0.68, 0.95 + (i % 3) * 0.2, snowAmt, isMud ? "#23422b" : "#1b362d");
+    }
     }
 
     // Roadside wrecks & highway signs (parallax 1.0)
