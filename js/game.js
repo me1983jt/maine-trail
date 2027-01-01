@@ -1658,6 +1658,50 @@
     });
 
     // Expose read/test hook for automated smoke tests
+  // Native Android Back button: return within the game, or request exit confirmation.
+  window.MAINE_ANDROID_BACK = function () {
+    const modal = $("modal-backdrop");
+    if (!modal.classList.contains("hidden")) {
+      if (activeMini && activeMini.stop) {
+        if ($("hunt-canvas")) {
+          activeMini.stop();
+          return "handled";
+        }
+        saveGame();
+        return "exit";
+      }
+      const buttons = Array.from($("modal-actions").querySelectorAll("button"));
+      const cancel = buttons.find(function (b) {
+        return !b.disabled && /^(Cancel|Back|Close|Leave Store)/i.test(b.textContent.trim());
+      });
+      if (cancel) { cancel.click(); return "handled"; }
+      if (!$("btn-modal-close").classList.contains("hidden")) {
+        closeModal(); updateHud(); return "handled";
+      }
+      // Required decisions remain open; offer to exit without choosing for the player.
+      saveGame();
+      return "exit";
+    }
+    if ($("screen-setup").classList.contains("screen-active")) {
+      $("btn-setup-back").click();
+      return "handled";
+    }
+    if ($("screen-game").classList.contains("screen-active") && state) {
+      if (state.traveling) { pauseTravel(); saveGame(); return "handled"; }
+      if (state.infoMode && state.infoMode !== "journal") {
+        setInfoMode("journal"); return "handled";
+      }
+      saveGame();
+    }
+    return "exit";
+  };
+  window.MAINE_ANDROID_PAUSE = function () {
+    if (state && !state.ended) {
+      if (state.traveling) pauseTravel();
+      saveGame();
+    }
+  };
+
     window.__MAINE_TEST = {
       getMini: function () { return activeMini; },
       getHuntStyle: function () { return huntStyle; },

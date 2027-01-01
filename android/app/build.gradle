@@ -1,0 +1,54 @@
+plugins {
+    id "com.android.application"
+}
+
+def syncGame = tasks.register("syncGame", Sync) {
+    from(rootProject.file("..")) {
+        include "index.html", "style.css", "js/**", "assets/**"
+    }
+    into layout.buildDirectory.dir("generated/gameAssets/game")
+}
+
+android {
+    namespace "com.me1983jt.mainetrail"
+    compileSdk 34
+    buildToolsVersion "34.0.0"
+
+    defaultConfig {
+        applicationId "com.me1983jt.mainetrail"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "5c"
+    }
+
+    sourceSets {
+        main.assets.srcDir(layout.buildDirectory.dir("generated/gameAssets"))
+    }
+
+    signingConfigs {
+        debug {
+            def keyPath = System.getenv("MAINE_DEBUG_KEYSTORE")
+            if (keyPath) {
+                storeFile file(keyPath)
+                storePassword System.getenv("MAINE_DEBUG_KEYSTORE_PASSWORD")
+                keyAlias "mainetrail"
+                keyPassword System.getenv("MAINE_DEBUG_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.named("preBuild").configure { dependsOn syncGame }
