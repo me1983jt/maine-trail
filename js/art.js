@@ -278,7 +278,7 @@ window.MAINE_ART = (function () {
       ctx.fillRect(0, 0, w, h);
     }
 
-    // Subtle VGA bottom-right mile stamp
+    // Subtle bottom-right mile stamp
     ctx.fillStyle = "rgba(20, 26, 18, 0.78)";
     ctx.fillRect(w - 132, h - 22, 126, 17);
     ctx.fillStyle = "#f2d28b";
