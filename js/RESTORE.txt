@@ -1,0 +1,3 @@
+If js/game.js is still a placeholder, replace it with the balanced version from the zip or from commit history 596c75e + balance patches.
+
+Balanced files are in the repo after the restore commit. Event rate is 0.18, food mult 1.15, fuel 1.22.
