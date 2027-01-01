@@ -101,7 +101,7 @@ html, body {
 .btn-xs { padding: 4px 8px; font-size: 11px; }
 
 /* Pixelated VGA canvases */
-canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+canvas { image-rendering: auto; }
 
 /* TITLE SCREEN */
 #screen-title { position: relative; background: #131812; }
