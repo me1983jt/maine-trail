@@ -100,7 +100,7 @@ html, body {
 .btn-sm { padding: 6px 11px; font-size: 12px; }
 .btn-xs { padding: 4px 8px; font-size: 11px; }
 
-/* Pixelated VGA canvases */
+/* Smooth high-resolution painted canvases */
 canvas { image-rendering: auto; }
 
 /* TITLE SCREEN */
@@ -547,7 +547,7 @@ canvas { image-rendering: auto; }
   .modal-classic .mini-wrap { justify-content:center; }
 }
 
-/* === v5a: Painted VGA UI Surfaces, Title Top Ten, 8 Leaders, Crew 2-10 === */
+/* === v5a: Painted UI Surfaces, Title Top Ten, 8 Leaders, Crew 2-10 === */
 .journal-panel, .modal-body {
   background-image: url("assets/ui-paper.png");
   background-repeat: repeat;
