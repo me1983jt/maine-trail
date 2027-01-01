@@ -1,4 +1,4 @@
-/* The Long Road North: Maine Trail (v3) — VGA Scene Renderer, Frozen Wasteland Sprites & East Coast Map */
+/* The Long Road North: Maine Trail (v3) — Painted Scene Renderer, High-Resolution Art & East Coast Map */
 window.MAINE_ART = (function () {
   const ICONS = {
     map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z"/><path d="M9 4v14M15 6v14"/></svg>',
@@ -27,7 +27,7 @@ window.MAINE_ART = (function () {
 
   function drawCover(ctx, im, w, h) {
     if (!ready(im)) return false;
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
     const scale = Math.max(w / im.naturalWidth, h / im.naturalHeight);
     const dw = im.naturalWidth * scale;
     const dh = im.naturalHeight * scale;
@@ -83,7 +83,7 @@ window.MAINE_ART = (function () {
 
     const rig = img("spr-rig.png");
     if (ready(rig)) {
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
       ctx.save();
       ctx.scale(-1, 1); // Flip Frozen Wasteland snow-plow pickup so plow faces right (east/northbound!)
       const rw = 94;
@@ -151,14 +151,14 @@ window.MAINE_ART = (function () {
     if (!canvas || !state) return;
     const ctx = canvas.getContext("2d");
     const w = canvas.width, h = canvas.height;
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
     ctx.clearRect(0, 0, w, h);
 
     const curLm = window.MAINE_DATA.LANDMARKS.find(function (l) { return l.id === state.currentLandmarkId; }) || window.MAINE_DATA.LANDMARKS[0];
     const lat = state.currentLat || curLm.lat || 35;
     const weather = window.MAINE_DATA.WEATHER_TYPES[state.weather] || window.MAINE_DATA.WEATHER_TYPES.cool_clear;
 
-    // At a landmark -> show its painted 320x200 VGA landmark scene!
+    // At a landmark -> show its painted high-resolution landmark scene!
     if (state.atLandmark && curLm && curLm.bg) {
       if (!drawCover(ctx, img(curLm.bg), w, h)) {
         ctx.fillStyle = "#243025";
@@ -324,7 +324,7 @@ window.MAINE_ART = (function () {
     const w = canvas.width, h = canvas.height;
     const useUS = !!(state.routeId && state.routeId !== "miami");
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
     ctx.fillStyle = "#224454";
     ctx.fillRect(0, 0, w, h);
     const base = img(useUS ? "map-us-v5.png" : "map-east-v5.png");
@@ -573,7 +573,7 @@ window.MAINE_ART = (function () {
     }
     const ctx=canvas.getContext("2d"), w=canvas.width,h=canvas.height;
     const base=img("map-east-v5.png");
-    ctx.save();ctx.imageSmoothingEnabled=false;
+    ctx.save();ctx.imageSmoothingEnabled = true;
     ctx.fillStyle="#203e48";ctx.fillRect(0,0,w,h);
     const top=38;
     const rect=canvas.getBoundingClientRect();
