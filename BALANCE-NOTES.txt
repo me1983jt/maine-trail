@@ -1,0 +1,10 @@
+Maine Trail balance pass (v5d)
+
+Changes in js/game.js and js/data.js:
+- Random trail events: 33%/day -> 18%/day
+- Food burn multiplier: 1.38 -> 1.15 (SF route 1.20 -> 1.12)
+- Fuel use: 1.38 -> 1.22 base
+- Illness HP drain reduced; rest recovery improved
+- Pace breakChance now affects breakdowns
+- Delays mostly 1 day; bandit theft less severe
+- Weather aliases: storm, rain, fog, cold_clear
