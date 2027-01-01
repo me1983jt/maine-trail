@@ -863,8 +863,8 @@
     const next = state.nextLandmarkId ? getLandmark(state.nextLandmarkId) : null;
     openModal(
       (state.routeId && state.routeId !== "miami" ? "UNITED STATES — " + (DATA.ROUTES[state.routeId].short.toUpperCase()) + " TO FORT KENT" : "EASTERN UNITED STATES — MIAMI TO FORT KENT"),
-      '<div class="map-layout"><canvas id="map-canvas" class="map-canvas" width="672" height="600"></canvas>' +
-      '<aside class="map-side"><h3>The Long Road North</h3>' +
+      '<div class="map-layout"><canvas id="map-canvas" class="map-canvas ' + (state.routeId && state.routeId !== "miami" ? "map-canvas-us" : "") + '" width="' + (state.routeId && state.routeId !== "miami" ? "960" : "672") + '" height="' + (state.routeId && state.routeId !== "miami" ? "540" : "600") + '"></canvas>' +
+      '<aside class="map-side"><h3>The Long Road North</h3><canvas id="map-maine-canvas" class="map-maine-canvas" width="400" height="520" aria-label="Maine detail map"></canvas>' +
       '<p><strong>' + escapeHtml(state.atLandmark ? cur.name : "North of " + cur.shortName) + '</strong><br>' +
       Math.round(state.miles) + ' miles traveled</p>' +
       (next ? '<p>Next: <strong>' + escapeHtml(next.name) + '</strong><br>' +
@@ -884,6 +884,8 @@
     $("modal-card").classList.add("modal-map");
     const mc = $("map-canvas");
     if (mc) ART.renderEastCoastMap(mc, state);
+    const maineCanvas = $("map-maine-canvas");
+    if (maineCanvas) ART.renderMaineMap(maineCanvas, state);
   }
 
 
@@ -1190,7 +1192,7 @@
     const rat = getRations();
     const prof = getProfession(state.professionId);
     const harshBurn = (state.temp < 28 || state.temp > 95) ? 1.14 : 1.0;
-    const foodNeed = alive.length * rat.lbPerPerson * 1.38 * harshBurn * (prof.foodMult || 1.0);
+    const foodNeed = alive.length * rat.lbPerPerson * 1.38 * harshBurn * (prof.foodMult || 1.0) * (state.routeId === 'sf' ? 1.20 : 1);
     const hasFood = state.supplies.food >= foodNeed * 0.5;
     state.supplies.food = Math.max(0, state.supplies.food - foodNeed);
 
@@ -1199,7 +1201,7 @@
       if (!hasFood) delta -= 16;
       if (state.temp < 32 && state.supplies.coats < alive.length) delta -= (prof.coldResist ? 5 : 10);
       if (state.temp > 96 && !isRest) delta -= 3;
-      if (m.illness) delta -= (state.temp < 30 ? 14 : 11);
+      if (m.illness) delta -= (state.temp < 30 ? 14 : 11); if (state.routeId === 'sf' && !isRest && state.temp < 45) delta -= (state.days % 2 === 0 ? 2 : 1);
       m.hp = Math.max(0, Math.min(100, m.hp + delta));
       if (isRest && m.illness && Math.random() < 0.28 + (prof.healBonus || 0) * 0.28) {
         addLog(m.name + " recovered from " + m.illness + ".", "good");
@@ -1326,6 +1328,20 @@
       return;
     }
 
+    // Western roadside encounters add interactive choices on the long crossings.
+    if (state.routeId === "la" || state.routeId === "sf") {
+      const encounterNo = Math.floor(state.miles / ((state.routeTotalMiles || 3350) / 13));
+      if (encounterNo > (state.westernEncounters || 0) && encounterNo <= 12 && !state.ended) {
+        const modal = $("modal-backdrop");
+        if (!modal || modal.classList.contains("hidden")) {
+          state.westernEncounters = encounterNo;
+          openWesternEncounter(encounterNo);
+          updateHud(); renderInfoPanel(); saveGame();
+          return;
+        }
+      }
+    }
+
     // Random trail events (~11% per day)
     if (Math.random() < 0.33) {
       triggerRandomEvent();
@@ -1334,6 +1350,40 @@
     updateHud();
     renderInfoPanel();
     saveGame();
+  }
+
+  function openWesternEncounter(n) {
+    pauseTravel();
+    const places = state.routeId === "la"
+      ? ["Mojave Truck Stop","Painted Desert Overlook","Old Route 66 Gas Station","Llano Estacado Windmill","Red River Rail Yard","Arkansas Ridge Camp","Mississippi Delta Levee","Tennessee Hollow","Blue Ridge Tunnel","Shenandoah Barn","Susquehanna Tollhouse","Hudson Valley Orchard"]
+      : ["Sacramento Rail Depot","Sierra Snow Shed","Nevada Salt Depot","Wasatch Trail Station","Red Desert Windmill","Platte River Bridge","Iowa Grain Elevator","Indiana Toll Road","Lake Erie Pier","Erie Canal Lock","Adirondack Logging Camp","White Mountain Pass"];
+    const choices = [
+      {text:"A rusted convoy sits behind the old buildings. Your scouts can search the supply trailers or siphon the abandoned tanker.", a:["Search supply trailers", "food", 30, "lb food"], b:["Siphon the tanker","fuel",8,"gal diesel"]},
+      {text:"Travelers around a roadside fire offer to share what they have found before your caravan moves on.",a:["Share dried food","food",25,"lb food"],b:["Accept a medicine kit","medkits",1,"medkit"]},
+      {text:"You spot two tracks leading off the interstate: one toward a shuttered garage, the other toward a hunting cabin.",a:["Search the garage","ammo",6,"rifle rounds"],b:["Visit the hunting cabin","food",30,"lb food"]},
+      {text:"A local trader waves you down beside a hand-painted sign. They have salvaged goods and want to help caravans heading east.",a:["Take trade chips","chips",25,"chips"],b:["Take spare diesel","fuel",8,"gal diesel"]}
+    ];
+    const c=choices[(n-1)%choices.length];
+    function act(o) {
+      if(o[1]==="chips") state.chips+=o[2];
+      else {
+        const item=DATA.STORE_ITEMS.find(function(it){return it.id===o[1];});
+        const prof=getProfession(state.professionId);
+        const cap=item ? item.maxCap+(item.id==="food"?(prof.extraFoodCap||0):0) : Infinity;
+        const before=state.supplies[o[1]];
+        state.supplies[o[1]]=Math.max(before,Math.min(cap,before+o[2]));
+        addLog(places[n-1]+": collected "+Math.round(state.supplies[o[1]]-before)+" "+o[3]+".","good");
+        closeModal();updateHud();renderInfoPanel();saveGame();startTravel();return;
+      }
+      addLog(places[n-1]+": collected "+o[2]+" "+o[3]+".","good");
+      closeModal();updateHud();renderInfoPanel();saveGame();startTravel();
+    }
+    openModal("ROADSIDE STOP — "+places[n-1].toUpperCase(),
+      "<p>"+escapeHtml(c.text)+"</p><p>Choose one supply for your caravan.</p>",
+      [
+        {label:c.a[0]+" (+"+c.a[2]+" "+c.a[3]+")",cls:"btn-journal",onClick:function(){act(c.a);}},
+        {label:c.b[0]+" (+"+c.b[2]+" "+c.b[3]+")",cls:"btn-amber",onClick:function(){act(c.b);}}
+      ],false);
   }
 
   function checkRoadsideTombstones() {
@@ -1614,6 +1664,7 @@
       getState: function () { return state; },
       stepDay: function () { if (state && !state.ended) { state.traveling = true; stepTravelDay(); state.traveling = false; } },
       leave: leaveLandmark,
+      pauseForTest: pauseTravel,
       scavenge: doScavengeFuel,
       rest: doRest,
       openMap: openMapModal,

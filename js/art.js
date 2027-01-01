@@ -354,9 +354,13 @@ window.MAINE_ART = (function () {
     }
     const lms = allLms.filter(function (l) { return activeSet[l.id]; });
     function pt(lm) {
-      const mx = useUS ? (lm.usX || lm.mapX) : lm.mapX;
-      const my = useUS ? (lm.usY || lm.mapY) : lm.mapY;
-      return { x: mx * w, y: my * h };
+      if (!useUS) return { x: lm.mapX * w, y: lm.mapY * h };
+      // All stops, including shared eastern stops, use the same US projection.
+      const k=Math.cos(38*Math.PI/180), W=640, H=360;
+      const scale=Math.min((W-16)/((-66+126.5)*k),(H-16)/(50.2-24));
+      const cx=(-126.5-66)*0.5*k, cy=(24+50.2)*0.5;
+      return {x:(((lm.lon*k-cx)*scale+W/2)/W)*w,
+              y:(((cy-lm.lat)*scale+H/2)/H)*h};
     }
 
     ctx.textBaseline = "middle";
@@ -484,32 +488,49 @@ window.MAINE_ART = (function () {
     });
 
     // Place labels without covering other labels or landmarks.
-    const occupied=[];
+    const occupied=[{x:w-76,y:h-76,w:64,h:64}];
+    const rect=canvas.getBoundingClientRect();
+    const phone=window.innerHeight<=480 || window.innerWidth<=960;
+    const pxRatio=rect.height>0 ? h/rect.height : 1;
     const markerBoxes=lms.map(function(lm){const p=pt(lm);return {x:p.x-8,y:p.y-6,w:16,h:12};});
     markerBoxes.push({x:current.x-13,y:current.y-13,w:26,h:26});
     function overlap(a,b) {
       return a.x<b.x+b.w+2 && a.x+a.w+2>b.x && a.y<b.y+b.h+2 && a.y+a.h+2>b.y;
     }
-    const ordered=lms.slice().reverse().sort(function(a,b){
-      return (b.id===cur.id ? 1:0)-(a.id===cur.id ? 1:0);
-    });
+    const priority=function(lm){
+      if(lm.id===cur.id)return 100;
+      if(lm.id===state.nextLandmarkId)return 90;
+      if(lm.id==="fort_kent" || lm.id===rtObj.startId)return 80;
+      if(lm.type==="fork" || lm.river || lm.store)return 20;
+      return 10;
+    };
+    const ordered=lms.slice().reverse().filter(function(lm){
+      if(lm.state==="ME")return lm.id==="fort_kent";
+      if(phone && priority(lm)<20) {
+        // Keep minor stops on shorter routes; skip minor labels only if crowded later.
+        return true;
+      }
+      return true;
+    }).sort(function(a,b){return priority(b)-priority(a);});
     ctx.textAlign="left";
     ordered.forEach(function(lm){
       const p=pt(lm);
       const active=lm.id===cur.id;
-      ctx.font=(active ? "bold " : "")+"15px sans-serif";
-      const text=lm.shortName;
+      const major=active || lm.id===state.nextLandmarkId || lm.id==="fort_kent" || lm.id===rtObj.startId;
+      const fs=phone ? Math.round(Math.max(15,(major?12:11)*pxRatio)) : (major?17:15);
+      ctx.font=(major ? "bold " : "")+fs+"px sans-serif";
+      const text=lm.id==="fort_kent" ? "Fort Kent, ME" : lm.shortName;
       const tw=ctx.measureText(text).width;
       let best=null;
-      [0,14,28,44,62,82,104].forEach(function(extra){
+      [0,14,28,44,62,82,104,132,164].forEach(function(extra){
         [[1,0],[-1,0],[1,-1],[1,1],[-1,-1],[-1,1],[0,-1],[0,1]].forEach(function(dir,idx){
           const dx=dir[0],dy=dir[1];
-          let x, y=p.y-7+dy*(15+extra);
+          let x, y=p.y-fs/2+dy*(fs+extra);
           if(dx===1) x=p.x+10+extra;
           else if(dx===-1) x=p.x-10-extra-tw;
           else x=p.x-tw/2;
           if(dx!==0 && dy!==0) x=dx>0 ? p.x+12+extra*0.65 : p.x-12-extra*0.65-tw;
-          const box={x:x-2,y:y-1,w:tw+4,h:16};
+          const box={x:x-2,y:y-1,w:tw+4,h:fs+2};
           if(box.x<3 || box.y<3 || box.x+box.w>w-3 || box.y+box.h>h-3) return;
           let score=extra*1.2+idx*0.7+(dy!==0 ? 4:0);
           occupied.forEach(function(o){if(overlap(box,o)) score+=1000;});
@@ -517,17 +538,18 @@ window.MAINE_ART = (function () {
           if(!best || score<best.score) best={x:x,y:y,box:box,score:score,extra:extra};
         });
       });
-      if(!best) return;
+      if(!best)return;
+      if(phone && !major && best.score>=900)return;
       occupied.push(best.box);
       if(best.extra>0) {
         const lx=Math.max(best.box.x,Math.min(p.x,best.box.x+best.box.w));
         const ly=Math.max(best.box.y,Math.min(p.y,best.box.y+best.box.h));
         stroke([p,{x:lx,y:ly}],"rgba(235,230,207,0.72)",1);
       }
-      ctx.lineWidth=4;ctx.lineJoin="round";ctx.strokeStyle="rgba(22,32,28,0.92)";
-      ctx.strokeText(text,best.x,best.y+7);
+      ctx.lineWidth=Math.max(4,fs*.25);ctx.lineJoin="round";ctx.strokeStyle="rgba(22,32,28,0.92)";
+      ctx.strokeText(text,best.x,best.y+fs/2);
       ctx.fillStyle=active ? "#ffe080" : "#fff7df";
-      ctx.fillText(text,best.x,best.y+7);
+      ctx.fillText(text,best.x,best.y+fs/2);
     });
 
     // Current position marker.
@@ -542,10 +564,85 @@ window.MAINE_ART = (function () {
     ctx.restore();
   }
 
+  function renderMaineMap(canvas, state) {
+    if(!canvas || !state)return;
+    const initialRect=canvas.getBoundingClientRect();
+    if(initialRect.width>0 && initialRect.height>0) {
+      canvas.height=520;
+      canvas.width=Math.round(520*initialRect.width/initialRect.height);
+    }
+    const ctx=canvas.getContext("2d"), w=canvas.width,h=canvas.height;
+    const base=img("map-east-v5.png");
+    ctx.save();ctx.imageSmoothingEnabled=false;
+    ctx.fillStyle="#203e48";ctx.fillRect(0,0,w,h);
+    const top=38;
+    const rect=canvas.getBoundingClientRect();
+    const ratio=rect.height>0?h/rect.height:1;
+    const phone=window.innerHeight<=480 || window.innerWidth<=960;
+    // Geographic crop on the left; aligned labels with leader lines on the right.
+    const gw=w*.36;
+    const west=projectMap(-71.55,47.65), east=projectMap(-66.95,42.85);
+    const sx=west.x,sy=west.y,sw=east.x-west.x,sh=east.y-west.y;
+    if(ready(base)) {
+      ctx.drawImage(base,sx*base.naturalWidth,sy*base.naturalHeight,sw*base.naturalWidth,sh*base.naturalHeight,0,top,gw,h-top);
+    } else {
+      base.addEventListener("load",function(){if(document.body.contains(canvas))renderMaineMap(canvas,state);},{once:true});
+    }
+    ctx.fillStyle="rgba(25,40,43,.64)";ctx.fillRect(gw,top,w-gw,h-top);
+    ctx.fillStyle="#5b3d26";ctx.fillRect(0,0,w,top);
+    const titleFs=phone?Math.max(20,12*ratio):23;
+    ctx.textBaseline="middle";ctx.textAlign="left";
+    ctx.font="bold "+titleFs+"px sans-serif";ctx.fillStyle="#f6e7c6";
+    ctx.fillText("MAINE DETAIL",12,top/2);
+
+    const lmById={};
+    window.MAINE_DATA.LANDMARKS.forEach(function(l){lmById[l.id]=l;});
+    const maine=window.MAINE_DATA.LANDMARKS.filter(function(l){return l.state==="ME";}).sort(function(a,b){return b.lat-a.lat;});
+    function mp(l){
+      const p=projectMap(l.lon,l.lat);
+      return {x:12+(p.x-sx)/sw*(gw-24),y:top+16+(p.y-sy)/sh*(h-top-32)};
+    }
+    const visited=state.visitedIds||[];
+    ctx.save();ctx.beginPath();ctx.rect(0,top,gw,h-top);ctx.clip();
+    maine.forEach(function(l){
+      const targets=l.fork?l.fork.options.map(function(o){return o.nextId;}):(l.nextId?[l.nextId]:[]);
+      targets.forEach(function(id){
+        const t=lmById[id];if(!t || t.state!=="ME")return;
+        const a=mp(l),b=mp(t);
+        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+        ctx.lineWidth=6;ctx.strokeStyle="#30291b";ctx.stroke();
+        ctx.lineWidth=3;ctx.strokeStyle=visited.indexOf(l.id)>=0&&visited.indexOf(id)>=0?"#ffbd43":"#f0e6c5";ctx.stroke();
+      });
+    });
+    ctx.restore();
+
+    const rowH=(h-top-28)/maine.length;
+    maine.forEach(function(l,i){
+      const p=mp(l), y=top+6+rowH*(i+.5);
+      const active=l.id===state.currentLandmarkId, next=l.id===state.nextLandmarkId;
+      const major=active||next||l.id==="fort_kent"||l.id==="portland";
+      ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(gw-4,y);ctx.lineTo(gw+12,y);
+      ctx.strokeStyle=active?"#ffe080":"rgba(245,235,205,.9)";ctx.lineWidth=active?2.5:1.5;ctx.stroke();
+      ctx.beginPath();ctx.arc(p.x,p.y,active?7:4.5,0,Math.PI*2);
+      ctx.fillStyle=active?"#d53d2e":(visited.indexOf(l.id)>=0?"#ffbd43":(l.river?"#168de0":"#fff1ce"));
+      ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle="#211d14";ctx.stroke();
+      let fs=phone?Math.max(20,(major?12.5:11.5)*ratio):(major?23:21);
+      fs=Math.min(fs,rowH-4);
+      const text=l.shortName.replace(/ ME$/, "");
+      ctx.font=(major?"bold ":"")+fs+"px sans-serif";
+      const avail=w-gw-24, measured=ctx.measureText(text).width;
+      if(measured>avail){fs*=avail/measured;ctx.font=(major?"bold ":"")+fs+"px sans-serif";}
+      ctx.fillStyle=active?"#ffe080":"#fff7df";
+      ctx.fillText(text,gw+16,y);
+    });
+    ctx.restore();
+  }
+
   return {
     injectIcons,
     renderTitleScene,
     renderTravelScene,
-    renderEastCoastMap
+    renderEastCoastMap,
+    renderMaineMap
   };
 })();

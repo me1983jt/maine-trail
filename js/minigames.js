@@ -61,7 +61,7 @@ window.MAINE_MINI = (function () {
       { id: "moose",  name: "Bull Moose",     meat: 98, speed: 1.20, size: 28, hp: 2, strip: "spr-moose-run.png",  frames: 6, scale: 0.96 },
       { id: "bear",   name: "Black Bear",     meat: 78, speed: 1.40, size: 25, hp: 2, strip: "spr-bear-run.png",   frames: 6, scale: 0.92 },
       { id: "deer",   name: "Whitetail Deer", meat: 60, speed: 1.85, size: 23, hp: 1, strip: "spr-deer-run.png",   frames: 6, scale: 0.96 },
-      { id: "hare",   name: "Snowshoe Hare",  meat: 16, speed: 2.35, size: 14, hp: 1, strip: "spr-rabbit-run.png", frames: 6, scale: 0.68 }
+      { id: "hare",   name: "Snowshoe Hare",  meat: 16, speed: 2.35, size: 14, hp: 1, strip: "spr-hare-run.png", frames: 6, scale: 0.68 }
     ];
   }
 
@@ -196,6 +196,73 @@ window.MAINE_MINI = (function () {
   }
 
   // Classic '92: stationary hunter, wide side-view scene, direct crosshair shooting.
+  // Painted transparent cover sprites for both hunting modes.
+  const COVER_ART = {
+    south:   [["palm",145],["cypress",150],["palmetto",58],["marsh",55]],
+    mid:     [["hardwood",150],["stonewall",48],["car",56],["thicket",58]],
+    desert:  [["saguaro",132],["boulders",57],["creosote",48],["pillar",112]],
+    plains:  [["cottonwood",145],["sagebrush",48],["fence",52],["grass",60]],
+    rockies: [["pine",150],["granite",60],["juniper",55],["log",43]],
+    north:   [["spruce",150],["boulder",57],["stump",43],["broken",105]]
+  };
+  function coverRegion(lat, lon) {
+    if (typeof lon === "number" && lon >= -122 && lon <= -102) {
+      if (lon <= -103.5 && lon >= -121.2 && lat >= 38.2) return "rockies";
+      if (lon >= -113 && lon <= -110.3 && lat >= 34.3 && lat <= 36.5) return "rockies";
+    }
+    return window.MAINE_DATA.region(lat, lon);
+  }
+  function coverItems(region, layout, w, h) {
+    const list=COVER_ART[region] || COVER_ART.north;
+    return layout.map(function(l,i){
+      const idx=[2,1,0,3,1,0,2,3][i%8];
+      const art=list[idx];
+      return {x:w*l[0],foot:h*l[1],file:"cover-"+(COVER_ART[region]?region:"north")+"-"+art[0]+".png",height:art[1]};
+    });
+  }
+  const COVER_MASKS={"cover-desert-boulders.png":[48,26,"AADgAwAAAAD4HwAAAAD8PwAAAID9fwAAAMD/fwEAAMD//wMAAMD//wcAAMD//wcAAOD//wcAAOD//w8AAPz//w8AAPz//w8AAP7//38AAP7//38AAP7///8AAP7///8AgP////8BwP////8D4P////8H4P////8H8P////8P/P////8//v////8//////////P////8HAPj//wEA"],"cover-desert-creosote.png":[48,28,"AAAAAAAAAABAAgAAAABgBgAAAGhgFxAAAGjxFwAAAHDxjxwAAHzBj00AAPztr/8AtvD/+38ApOH/238A+On//z8B9vP//wMn/Pf//1cz+Pf//9cbwP////d/QP////8/EP////9/8f3///8P/v///98A+P////8D/P////8Z7P////8/wP////8DgP7///8HwP////8P8P////8f8P////cBAACfAwAA"],"cover-desert-pillar.png":[48,56,"AADwAQAAAAD4BwAAAAD4DwAAAAD4DwAAAAD4DwAAAAD8HwAAAAD+PwAAAAD+fwAAAAD+fwAAAAD+fwAAAAD+fwAAAAD+fwAAAAD//wAAAID//wAAAID//wAAAID//wAAAID//wAAAID//wAAAID//wAAAID//wAAAID//wAAAID//wAAAID//wAAAMD//wQAAMD//wYAAOD//w4AAOD//w8AAOD//w8AAOD//w8AAOD//w8AAOD//w8AAOD//w8AAOD//x8AAOD//x8AAOD//x8AAPj//x8AAPz//z8AAPz//z8AAP7//z8AAP7//z8AAP7//z8AAP7//78AAP7///8BAP7///8BAP7///8BAP////8DgP////8H4P////8H4P////8P+P////8f+P////8//P////9//v//////////////4P////8HAPj//w8A"],"cover-desert-saguaro.png":[48,126,"AADAAQAAAADgBwAAAADwBwAAAADwDwAAAAD4HwAAAAD4HwAAAAD4PwAAAAD8HwAAAAD8PwAAAAD8PwAAAAD8PwAAAAD8PwAAAAD8PwAAAAD8PwAAAAD8PwAAAAD8PwAAAAD8PwAAAAD8PwAAAAD8PwAAAAD+PwAAAAD+PwAAAAD+PwAAAAD+PwAAAAD+PwAAAAD+PwAAAAD+fwAAAAD+fwAAAAD+fwAAAAD+fwAAAAD+fwAAAAD+fwAAAAD+fwAAeAD+fwAAeAD+fwAc/AD8fwAe/gH8fwA//gH8fwA//wP8f4B//wP+P4D//wP+P8D//wP+P8D//wP+P8D//wP+f8B//wP+f8B//wP+f8D//wP+f8D//wP+f8D//wP+f8D//wP+f8D//wP+f8D//wP+f8D//wP+f8D//wP+f8D//wP+f8D//wP+f8D//wP+f8D//wP+f8D//wP+f8D//wP+f+D//wP+f8D//wP+f+D//wP+f+D//wP+f/D//wP+f/B//wP+f/B//wf+f/B//gf+f/h//gf+f/h//g/+f/w//g/+f/w//g/+f/4//h/+//8//h/+//8//H/+//8f/P/+//8f+P////8f+P////8P+P////8H+P////8D+P////8B8P////8A4P///z8AwP///x8AgP///wMAAP//fwAAAPz/fwAAAPz//wAAAOD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD/fwAAAAD//wAAAAD//wAAAAD//wAAAAD/fwAAAAD/fwAAAAD+fwAAAAD+fwAAAAD+fwAAAAD/fwAAAAD/fwAAAAD+/wAAAAD+fwAA"],"cover-mid-car.png":[48,17,"AAD4/x8AAACi/38AAAAhHuQAAIAg3sQBAMD///8HgP////9//v////9//v////9//v///////v////////////8///////8H/P////8H8P///8AH4EP/AIADQAD+AAAAAAB8AAAA"],"cover-mid-hardwood.png":[48,68,"AAAAAQAAAAAAAQAAAAAABAAAAAAAAgAAAAAAAQAAAAAYAQAAAAAQAQIAAAAQATIAAAAgAQIAAAEkAwEAAAAggwEAAAIwgQAAAAKggQAAAALggQAAAALAkQoAIALAkQEAwMCAwQABAIaAYYAIAMTgQYACABjAYYAAAPiAY8AAAOCAY0AAAMCBM0AOAICBN+ABAACDHzAAAACDHxiABmiHHwwgCIEPTwx+EAGcbw4BIAGYH4cAIAO4n/8AQADwz08B4AHwzwEGGIPx7wAACAbh/wAAMAzBfwAAgJ/Bf0AAAPjBPwQAAPDDHyAAAMDDHxAAAIDnHwwAAADPHwYAAAD+Hz8AAAD8n9MHAAD4/wEAAAD4/wAAAADwfwAAAADwPwAAAADwPwAAAADwHwAAAADgHwAAAADwHwAAAADwHwAAAADwHwAAAADwPwAAAADwPwAAAADwPwAAAADwPwAAAAD4PwAAAAD4fwIAAAD4fwAAAAD+/wEAAAD//wMAAOD//x8AAPj//38AALz//x8AAAD+/wMAAACGJwAA"],"cover-mid-stonewall.png":[48,20,"AHAAAAAAAP8AAAAAAP8BAAAAAP8zPAAAwP8/PwAAwP//fzAAwP///zMA4P////8D4P////8H4P////8P4P////8P8P////8P8P////8f+P////8f/P////8//P////9//v///////P////8f4P3//98DAAALgAMA"],"cover-mid-thicket.png":[48,30,"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAEAAAAIBEkAAAQABKcRAAAABMfRkAgPDofQ8AgDS0/wkAgFi//K8AAJH//48AANj//t8CcNv///8CgOf//98A4O7///8BAP7//38NAP///38F4P7///8D2P////8D4P////8D/P////8H+P////8P/P////9///////8/8P////8PiP////8BALj//z8AAAA4PAAA"],"cover-north-boulder.png":[48,36,"AACAFwAAAADgfwAAAADw/wEAAAD+/wMAAID//wcAAMD//z8AAOD//38AAOD///8AAPj///8BAP7///8DAP////8DAP////8DgP////8DgP////8HgP////8HgP////8HwP////8HwP////8HwP////8PwP////8fwP////8/8P////8/8P////8/8P////8//P////8//P////9//P///////////////f////8/8P////8f+P////8J4P////8DAPz//9cAAP7//wMAAAD93AMAAAABAAAA"],"cover-north-broken.png":[48,68,"AACAAAAAAACAAQAAAACAAAAAAACAAQAAAACAAQAAAACIDQAAAACwBAAAAACwBwAAAADgAwAAAADgAQAAAADAQQAAAACAcwAAAACAPwAAAACQHwAAAADgDwAAAADADwIAAADAAwMAABDB4QEAAPCD9wAAAOCHdQAAAMD/LwAAAID/DwAAAAD/DwAAAOD/DwAAAIDzbwgAAIDxf/wAAAD4H38AAAD83x8AAAD8/x8AAADg/z8AAADg/xsAAAD4/wMAgIP//wQAgOPf/wEAgMPxpwEAoAPwLwAA4B/eT8AAgH/+f/AAAP7v//8AAP///x8AgP///wcAgPP/vwcIADj+H+AnAID/f+N/AOD///t/APz+//8PINj+//8PcID+//8f4P7P/z8H4P///38E4P////8AwP////8AwP///z8AAP////8B+P////8P/v////8//z////8/po/5/3//gIX5/38PgMH5f+4KACD+P9wAAAD+P5wAACD/fwAAAPz//wMAAPz//gMAACD+fAQAAAAQMAAAAAAQAAAA"],"cover-north-spruce.png":[48,83,"AACAAAAAAACAAAAAAACAAQAAAACAAAAAAACAAAAAAADgAwAAAACAAQAAAADABwAAAADwAwAAAADwBwAAAACADwAAAACABwAAAAD+EQAAAAD4HwAAAADwDwAAAADwBwAAAADgDwAAAADy/wAAAID/fwAAAAD/PwAAAAD8DwAAAAD0HwAAAAD+/wAAAAD+fwAAAAD4PwAAACD+vwAAAPD//wMAAPD//w8AAOD//wMAAAD/fwEAAAD+fwAAAAD8HwAAABD//wcAAPD//38AAPD//38AAP7//z8AAP7//w8AAND//wEAAMD//wAAAAD+/wMAAGD//z8AAPD//z8AAPD///8AgP////8AAP///78AwP///78AwP///wMAAO7//w8AAMD///8AAND///8BAPj///8PQPz///8f+P////8f+P////8D8P///y8AgP///18AwO3//38AAOj///8DAP7///8fgP////8/wP////8f+P////8//v////9//v3//z8K+P3//38AIPz///8AAP////8D4P////8f+P////8//v///79///////9/+vr///8/+vj///81IP7/n/8DAP71t/8DAP/1N/8HAO/xD00AAD/5bwABAAH//wAAAAD//wEAAOD/fwIAAADinwAAAAAAFAAA"],"cover-north-stump.png":[48,36,"AAD4MQAAAID+/wAAAOD//wcAAPD//w8AAPj//x8AAPz//x8AAPz//x8AAPz//x8AAPz//x8AAPj//x8AAPz//x8AAPz//x8AAPz//x8AAPz//z8AAPz//38AAPz//z8AAPz//z8AAP7//38AAP7//38AAP////8AAP////8AgP////8BwP////8HwP////8P8P////8f+P////8//P////////////////////8/3P////8PwP////8H4N///38AAMH///8AAODv/+MAAPDnHwAAAACBBwAA"],"cover-plains-cottonwood.png":[48,62,"AACAAwAAAADQAwAAAADwTwEAAID//wEAAJD//wMAAPD//wMAAPD//wMAAOD//xEAAO7//3kAAP7//38AgP7///8AwP7///8AwP///38A8P///38A8P///z8A4P////8H+P///+MP8P//f/kfoP//X/8fAO3///9/gND///8/2P////9//v////8//v////8P/P////8L/////78A/v///78A//////8eeP////9fGP3///9/gN//e///8P////v//P/+/fv//H/t3Pd//H/x7v8f/mfm978P/P3m9w8JeC/H//8A/HCG9/8DaP6P//8DAPy7X/wDAO7zz0sAAI7iZwIAAADgNwAAAADAFwAAAADAHwAAAADADwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADADwAAAADgBwAAAADgDwAAAADgDwAAAADgDwAAAADgDwAAAADgDwAAAAD8fwAAAAD8/wAAAAD8PwAA"],"cover-plains-fence.png":[48,27,"4AAAAAAO4AEAAAAP4AEAAAAP4AEAAAAP/v8PgP9//v///////v//////8AH+/z9/4AEAAAAO4AEAAAAO8A0AAAAf/v///////v///////v//////4AHAHwAf4AEAAAAe4AEAAAAe/v//+P///v///////v///////P//////4AEAAAAf+gEAAIA/+AMAAMA//gsAAMB//gcAAOD/+QMAALAf"],"cover-plains-grass.png":[48,43,"AABAAAAAAABAAAAAAABCAAAAAABiAAAAACBgAAAAACBkAAAAACBkfAAAAECu/AEAAGBS+BEAAERw/BkAAEhluBgAoDgvBBgAINHvVwoAKNHvV5oBEOrvP4cBYP3/34cFQPT//+UARPb//30CqP///38azP3///8BmP////8FsP////cbov////8LpP////8k6f////8T1P////9L5P////8n+P////8X+P////8P5v////8f7P////8X8P////9v5P////8X+P////9f/v////8H+P////8/6P////8H4P////8PwP////8H8P////8PAPz//78AAOL//wEAAAAABgAA"],"cover-plains-sagebrush.png":[48,31,"AACAAAAAAADwAAAAAAD4EwAAAAD8GwAAAAT+PwAAACT+PwAAAL/+HyAAAP/8/3UAgP/8/3wDgP////4DAP////8DAP////8DWv7///8DfP//v/8D/P////8o/f///39+//////8///////+//v///////v//////8P///////P////8///////8f//////8T/v////8//f////8//v////8f/P////8PMP7///8cAH7+/38AAAB8vCEA"],"cover-rockies-granite.png":[48,33,"AAA4AAAAAAD+AQAAAAD/AQAAAAD/DwAAAID/HwAAAMD/HwAAAMD//wEAAMD//wcAAMD//w8AAPz//w8AAP7//x8AAP7//x8AAP///x8AAP////8AAP////8BgP////8BgP////8DwP////8D4P////8D4P////8H8P////8H8P////8P8P////8f+P////8f+P////8f/P////8//v////9//////////P////8f+P////8FwP3//z8AAMD//w8AAAAAHwAA"],"cover-rockies-juniper.png":[48,53,"AACAAAAAAACAAAAAAADAAQAAAACAAAAAAACQBwAAAADwBwAAAADgAwAAAADAAwAAAAD4HwAAAAD4DwAAAADmpwAAAADs9wAAAAD8fwAAABj8fwAAABj8PwAAAHD+nwECAHj5nwEDAPD176ABAODl/+AAAPz3/+ADIOD/f/gAIOD/f/wA4PD/P/8DwOD/f/8B4If//x8AwL///98AwP///38A8P/9/3/kwP///z9tgP///099wP///38fAP////9/AP////9/m/z///8Hv/z///8H/vz///8f+P////8D+Of///8B/v////9/9P////9/8P////8f+P////8/+P////8XAP+///8DgP8///8DwOf//zkOAPD/3w8AAPj+/38AAPzm/+cAACTgPwYAAAD8fwAAAAA+/wEAAAAHBAAA"],"cover-rockies-log.png":[48,26,"AAMAAAAAAAYAAAAAAAYAAAAAABwAAAAA4B0AAAAA/H8AABQA/P8HAB4A+P//AQ4A4P///wcA8v///w8A/v////8D/P////8/+P////////////8//v////8//v////9//P////8fAP7///8/gP////9/4P////9/+A/w//8fAAIA//8/AAAA/P9/AAAAhv9/AAAAAs4fAAAAABwI"],"cover-rockies-pine.png":[48,89,"AAAAAAAAAACAAQAAAACAAQAAAACAAQAAAADAAQAAAACAAQAAAACAAwAAAADAAwAAAADADwAAAACIBwAAAACwAwAAAADwGwAAAADADwAAAADIBwAAAAD8PwAAAADwDwAAAADgAwAAAADGfwAAAAD+fwAAAAD8PwAAAADoAwAAAADAPwAAAID//wEAAAD/fwAAAAD/PwAAAADwDwAAAADwPwAAAAD8fwAAAMD//w8AAPD//w8AAOD//wMAAID//wAAAID9HwAAAAD+/wEAAAD//wEAAND//w8AAP7//38AAPz9/z8AAPD8/wMAADD+fwIAAAD//wMAAMD//wcAAPD//x8AAP7///8AAP////8BAH7/f3wAAAD//wEAAMD//wMAAPD//w8AAPz//38AAP7///8BwP////8PwP////8PgP//f3MCAMD//xMAAOD//xMAAPj//x8AAP////8HgP////8D4P////8f8P////8fgP///08CAPz//w8AAPj//z8AAP7///8BgP////8B8P////8//P////8v8P////8PgP3//z8MAPz///8AAP7///8BgP////8PgP////8f8P///////P////9//v////9P//////8/vPz///0DFP7/7/0DAPPcDzcAgDPAD3IAAEDAD0IAAADgDwAAAADwfwAAAAD+/wEAAAD//wEAAOD4/QQAAAAQEAAA"],"cover-south-cypress.png":[48,92,"AABAAAAAAADQAAAAAADwDgAAAADOAwAAAAD8DwAAAAD4HQAAAED4/wEAANDZvwEAAPDPfwAAAPjPPwAAAPz/GAAAAPD/GAYAAKD/AAYAAID9nK8AAAD9/f8AAAD5//8DAADw//8DAAvQ+T8AAF/Q+X8AQP7Qf0cA8P/HfwYA+P/HfwYA2P/PewYAwP/PawYAwP/fYwYAwP//YwIAwP7/YwIAwPTPQ8oBwPTPQ/oBwHDP//8egHDf//8PgBDH7/9/gADG6///gADC8/8/AADK//8AAADO//8AAADI//8AAB78//0BEH/8/+0B8H/+/+UB/N//7+UB/P/v7+UA///vb8AA9P/v78AA8P/vT8AA8O/vD8AA8P/vT8AAsOf/b8gAsOf/f80AMOP//8cBMMP3//8HAMP3//8DAPPh//8dAPPh7/8fYPvj//8f8Pvn//8//P///39/8P/5/38P8P/5/38PsO/w/38NsO/w/38NsOfw/34MsOfw/z4MIGPwPzwMAGPwHywEAGPwHywAAEP4HywAAGP4HyQAAEP4PwQAAEP4PwQAAEP4fwgAAAH8fwAAAAL8fwAAAAD+fwAAAAD+fwAAAAD+/wAAAAD//wEAAID//wEAAID//wMAAID//wMAAMD//wcAAOD//w8AAOD//w8AAPD//w8AAPT//w8AAPz//x8AAPz//z8AAPz//38AAP///38AAOD//w8AAPD//w8AAADICAAA"],"cover-south-marsh.png":[48,44,"AAAQAAAAAAAQAAAAAAAQEAAAAAAREAAAAAAREAAAAACxEAQAAACzGAQAAAKDGAAAAAaCCSAAACQASTIAAAwCaRIAACwCaRIBYExSCgkAwODRGokAwODiGokIwODmUiAIAKDv0xICIHHtv9YAIHTtn0YkANz+/0ckSPr+/y8QkPL//y8JoPL//68K5Pf//38GkP///38LIP///38HQP///38n2P////8f4P////9P5P////8viP////8X4P////8/qf////8fuP//////4P////8f+v////8v4P////8f8P////8f+P////8f4P////8PwP////8DAPr///8AAMz//xcAAAAgHAAA"],"cover-south-palm.png":[48,106,"AAAACAAAAAAADgAAAAAABwAAAAAADwAAABzAD/wBAP7AD/4BAP/Dj38AAPzjzx8AAPjH5w8AAODP/wcAAOD//wcAAMD//wEAAID//wEAAB//f/wP4D/+f/8//P////9P/v///38A/v//338ADvz//wcAB+D//wcAAYD///8BAPz///8PAP////8fgP////9/4P///z9/8P/3/z948B/////g8J////+B+MP///+B/OH3//4BfOD7//0DfPD7//kDHvj7//cHDvz//8cHDPz934cHBPz8/wcOAPz8vw8OAHz8vw8OAHz8Pw8AAD78Pw8AABy8Ox4AABy8Ow4AABycOwwAAAycOwAAAAycGwAAAACcEwAAAACcAwAAAACIAwAAAACIAwAAAACAAwAAAACAAwAAAACAAwAAAACAAwAAAACAAwAAAACAAwAAAACAAwAAAACAAwAAAACAAwAAAADAAwAAAACAAwAAAACAAwAAAACAAwAAAADAAwAAAADAAwAAAADAAwAAAADAAwAAAADAAwAAAADAAwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADABwAAAADgDwAAAADgDwAAAADgDwAAAADgDwAAAADgDwAAAADgHwAAAADgHwAAAADgHwAAAAD4PwAAAADwPwAAAADgPwAAAAD8fwEAAAD8fwAAAAD8/wAAAAD//wMAAID//wcAAAD+/wAAAAAABAAA"],"cover-south-palmetto.png":[48,42,"AAAIAAAAAAAIAAAAAKAoAAAAAIApKAAAAFBpahUAAGx9ShEAAPB/ywsAAOy/2xYAAPJ//w8AAPx//z8AgP7//wcAgPT//zcAQP3//w8AsMr//38FRP///4cC8P///+0NwH////8H8L/9//wZ/n/+//8D+P////8PNP////8fkP//z/8/QP//9/8PEP7/5/8CwP//438N8P////8y/P//9/8f+P//f/T/+v/3//8f/P////8f+P////8v0Pb///8fiv7///8WoP////8LAP///78RwP////8BgP////8BgP////8AAP7///8BAP3//w8AAHD//wMAAABAAgAA"]};
+  const maskCache={};
+  function coverRect(c,w,h,walk) {
+    const im=img(c.file);
+    const depth=Math.max(0,Math.min(1,(c.foot/h-(walk?.48:.54))/(walk?.46:.40)));
+    const scale=(.57+depth*.60)*(w/640);
+    let dh=c.height*scale;
+    const ratio=ready(im)?im.naturalWidth/im.naturalHeight:.8;
+    let dw=dh*ratio;
+    const maxW=(walk?125:145)*scale;
+    if(dw>maxW){dh*=maxW/dw;dw=maxW;}
+    return {x:Math.round(c.x-dw/2),y:Math.round(c.foot-dh),w:Math.max(1,Math.round(dw)),h:Math.max(1,Math.round(dh))};
+  }
+  function drawPaintedCover(ctx,c,w,h,walk) {
+    const im=img(c.file);
+    if(!ready(im))return;
+    const b=coverRect(c,w,h,walk);
+    ctx.save();
+    ctx.imageSmoothingEnabled=false;
+    ctx.fillStyle="rgba(15,18,12,.25)";
+    ctx.beginPath();ctx.ellipse(c.x,c.foot-1,b.w*.38,Math.max(2,b.w*.055),0,0,Math.PI*2);ctx.fill();
+    ctx.drawImage(im,b.x,b.y,b.w,b.h);
+    ctx.restore();
+  }
+  function coverOpaque(c,x,y,w,h,walk) {
+    const im=img(c.file);
+    if(!ready(im))return false;
+    const b=coverRect(c,w,h,walk);
+    if(x<b.x||y<b.y||x>=b.x+b.w||y>=b.y+b.h)return false;
+    if(!maskCache[c.file]) {
+      const src=COVER_MASKS[c.file];
+      if(!src)return true;
+      const raw=atob(src[2]);
+      const data=new Uint8Array(src[0]*src[1]*4);
+      for(let i=0;i<src[0]*src[1];i++)data[i*4+3]=(raw.charCodeAt(i>>3)&(1<<(i&7)))?255:0;
+      maskCache[c.file]={w:src[0],h:src[1],data:data};
+    }
+    const m=maskCache[c.file];
+    const px=Math.min(m.w-1,Math.floor((x-b.x)/b.w*m.w));
+    const py=Math.min(m.h-1,Math.floor((y-b.y)/b.h*m.h));
+    return m.data[(py*m.w+px)*4+3]>100;
+  }
+
   function createClassicHuntSession(canvas, opts) {
     const ctx = canvas.getContext("2d");
     const w = canvas.width, h = canvas.height;
@@ -206,7 +273,7 @@ window.MAINE_MINI = (function () {
     const onUpdate = opts.onUpdate || function () {};
     const onDone = opts.onDone || function () {};
     const SPECIES = getHuntSpecies(lat, opts.lon);
-    const bgName = ({ desert: "travel-desert-v5.png", plains: "travel-plains-v5.png", south: "travel-south-v4.png", mid: "travel-mid-v4.png", north: "lm-lincoln.png" })[region] || "lm-lincoln.png";
+    const bgName = coverRegion(lat,opts.lon)==="rockies" ? "lm-donner.png" : (({ desert: "travel-desert-v5.png", plains: "travel-plains-v5.png", south: "travel-south-v4.png", mid: "travel-mid-v4.png", north: "lm-lincoln.png" })[region] || "lm-lincoln.png");
     [bgName, "spr-cover-pine-v4.png", "spr-hunter.png", "spr-gator-run.png", "spr-hog-run.png", "spr-deer-run.png", "spr-elk-run.png", "spr-turkey-run.png", "spr-bison-run.png", "spr-pronghorn-run.png", "spr-fox-run.png", "spr-rabbit-run.png", "spr-moose-run.png", "spr-bear-run.png", "spr-hunter-run.png", "spr-moose.png", "spr-bear.png"].forEach(img);
 
     let ammo = opts.ammo || 0;
@@ -215,15 +282,9 @@ window.MAINE_MINI = (function () {
     let flash = 0;
     const cross = { x: w * 0.55, y: h * 0.62 };
     const animals = [], drops = [], pops = [], marks = [];
-    const covers = [
-      { x: w * .12, foot: h * .65, kind: "tree", size: .65 },
-      { x: w * .37, foot: h * .72, kind: "rock", size: .75 },
-      { x: w * .61, foot: h * .63, kind: "tree", size: .62 },
-      { x: w * .85, foot: h * .75, kind: "tree", size: .76 },
-      { x: w * .25, foot: h * .88, kind: "tree", size: .82 },
-      { x: w * .72, foot: h * .91, kind: "rock", size: 1.0 },
-      { x: w * .48, foot: h * .82, kind: "rock", size: .85 }
-    ];
+    const visualRegion=coverRegion(lat,opts.lon);
+    const covers=coverItems(visualRegion,[[.12,.65],[.37,.72],[.61,.63],[.86,.75],[.25,.91],[.70,.93],[.48,.82],[.91,.60]],w,h);
+    covers.forEach(function(c){img(c.file);});
     let spawnCount = 0;
 
     function update() {
@@ -323,103 +384,12 @@ window.MAINE_MINI = (function () {
     }
 
     function drawCoverObject(c) {
-      const s = c.size;
-      ctx.save();
-      ctx.translate(c.x, c.foot);
-      ctx.scale(s, s);
-      if (c.kind === "rock") {
-        ctx.fillStyle = "rgba(15,18,12,.25)";
-        ctx.beginPath(); ctx.ellipse(0, 1, 57, 8, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#5d5c50"; ctx.strokeStyle = "#34352c"; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(-55,0); ctx.lineTo(-46,-25); ctx.lineTo(-25,-43);
-        ctx.lineTo(4,-49); ctx.lineTo(32,-35); ctx.lineTo(53,-16); ctx.lineTo(57,0);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = region === "north" ? "#e0e8e5" : (region === "south" ? "#7d8058" : "#858071");
-        ctx.beginPath(); ctx.moveTo(-46,-25);ctx.lineTo(-25,-43);ctx.lineTo(4,-49);
-        ctx.lineTo(32,-35);ctx.lineTo(8,-31);ctx.lineTo(-12,-22);ctx.closePath();ctx.fill();
-      } else if (region === "north" && ready(img("spr-cover-pine-v4.png"))) {
-        const tree=img("spr-cover-pine-v4.png");
-        ctx.drawImage(tree,-49,-118,98,120);
-      } else if (region === "desert") {
-          // Saguaro cactus & desert juniper shrub
-          ctx.fillStyle = "#527848";
-          ctx.fillRect(-7, -86, 14, 86);
-          ctx.fillRect(-24, -62, 17, 10); ctx.fillRect(-24, -76, 10, 20);
-          ctx.fillRect(7, -54, 17, 10);  ctx.fillRect(14, -68, 10, 20);
-          ctx.fillStyle = "#3c5934";
-          ctx.fillRect(-2, -84, 3, 82);
-        } else if (region === "plains") {
-          // Golden-olive prairie cottonwood & sagebrush
-          ctx.fillStyle = "#6c5238";
-          ctx.fillRect(-8, -72, 16, 72);
-          ctx.fillStyle = "#7c8646";
-          ctx.beginPath(); ctx.arc(0, -82, 34, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = "#98a056";
-          ctx.beginPath(); ctx.arc(-14, -90, 20, 0, Math.PI * 2); ctx.arc(16, -86, 18, 0, Math.PI * 2); ctx.fill();
-        } else if (region === "south") {
-        ctx.fillStyle="#806545";
-        ctx.beginPath();ctx.moveTo(-19,0);ctx.lineTo(-11,-122);ctx.lineTo(12,-122);ctx.lineTo(21,0);ctx.closePath();ctx.fill();
-        ctx.strokeStyle="#aa8959";ctx.lineWidth=3;
-        for(let y=-112;y<0;y+=12){ctx.beginPath();ctx.moveTo(-15,y);ctx.lineTo(16,y-2);ctx.stroke();}
-        for(let i=0;i<9;i++){
-          const ang=Math.PI+(i/8)*Math.PI;
-          const ex=Math.cos(ang)*76, ey=-122+Math.sin(ang)*23+27;
-          ctx.fillStyle=i%2 ? "#2e693d" : "#477f42";
-          ctx.beginPath();ctx.moveTo(0,-122);
-          ctx.quadraticCurveTo(ex*.45,-158,ex,ey);
-          ctx.quadraticCurveTo(ex*.55,-119,0,-115);
-          ctx.closePath();ctx.fill();
-        }
-
-        for(let side=-1;side<=1;side+=2){
-          for(let j=0;j<7;j++){
-            const bx=side*(17+j*4);
-            ctx.strokeStyle=j%2?"#557f3e":"#89a253";ctx.lineWidth=3;
-            ctx.beginPath();ctx.moveTo(bx,0);ctx.lineTo(bx+side*(j%3)*4,-24-(j%4)*8);ctx.stroke();
-          }
-        }
-      } else if (region === "mid") {
-        ctx.strokeStyle="#2e261f";ctx.lineCap="round";
-        function limb(x,y,x2,y2,width){
-          ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x2,y2);ctx.stroke();
-        }
-        limb(0,0,0,-105,30);
-        limb(-2,-48,-39,-83,12);limb(-39,-83,-60,-112,6);limb(-39,-83,-34,-124,5);
-        limb(-60,-112,-70,-128,3);limb(-34,-124,-22,-139,3);
-        limb(1,-65,35,-94,12);limb(35,-94,62,-119,6);limb(35,-94,32,-132,5);
-        limb(62,-119,75,-126,3);limb(32,-132,43,-145,3);
-        limb(0,-99,-12,-137,9);limb(-12,-137,-4,-150,4);limb(0,-103,15,-139,6);
-        ctx.fillStyle="#79634c";ctx.fillRect(-7,-65,5,63);
-        // Broken brick wall at the base.
-        ctx.fillStyle="#805948";ctx.fillRect(-43,-29,86,29);
-        ctx.strokeStyle="#b09275";ctx.lineWidth=1.5;
-        for(let row=0;row<3;row++){
-          const y=-29+row*10;
-          ctx.beginPath();ctx.moveTo(-43,y);ctx.lineTo(43,y);ctx.stroke();
-          for(let x=-43+(row%2)*10;x<43;x+=20){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+10);ctx.stroke();}
-        }
-      } else {
-        ctx.fillStyle="#574333";ctx.fillRect(-15,-45,30,45);
-        for(let k=0;k<4;k++){
-          const top=-145+k*27,bot=top+65,hw=20+k*11;
-          ctx.fillStyle="#294e40";ctx.beginPath();ctx.moveTo(0,top);ctx.lineTo(-hw,bot);ctx.lineTo(hw,bot);ctx.closePath();ctx.fill();
-          ctx.strokeStyle="#e0e8e5";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-hw+3,bot-3);ctx.lineTo(0,top);ctx.lineTo(hw-3,bot-3);ctx.stroke();
-        }
-      }
-      ctx.restore();
+      drawPaintedCover(ctx,c,w,h,false);
     }
 
     function blockedByCover(x, y, a) {
-      return covers.some(function (c) {
-        if (c.foot <= a.foot) return false;
-        const dx = Math.abs(x - c.x), dy = c.foot - y;
-        if (c.kind === "tree") {
-          if (region === "south") return (dx <= 17*c.size && dy >= 0 && dy <= 122*c.size) || (dx <= 44*c.size && dy >= 0 && dy <= 30*c.size);
-          if (region === "mid") return (dx <= 15*c.size && dy >= 0 && dy <= 105*c.size) || (dx <= 43*c.size && dy >= 0 && dy <= 29*c.size);
-          return dy >= 0 && dy <= 116*c.size && dx <= 49*c.size*(1-dy/(140*c.size));
-        }
-        if (dy < 0 || dy > 47 * c.size) return false;
-        return dx <= (55 - dy * .95) * c.size;
+      return covers.some(function(c){
+        return c.foot>a.foot && coverOpaque(c,x,y,w,h,false);
       });
     }
 
@@ -614,15 +584,6 @@ window.MAINE_MINI = (function () {
     };
   }
 
-  const HUNT_OBSTACLES = [
-    { x: 0.12, y: 0.22, r: 0.05 },
-    { x: 0.28, y: 0.18, r: 0.045 },
-    { x: 0.72, y: 0.16, r: 0.05 },
-    { x: 0.86, y: 0.24, r: 0.05 },
-    { x: 0.20, y: 0.76, r: 0.045 },
-    { x: 0.78, y: 0.74, r: 0.05 }
-  ];
-
   function createWalkHuntSession(canvas, opts) {
     const ctx = canvas.getContext("2d");
     const w = canvas.width, h = canvas.height;
@@ -633,7 +594,9 @@ window.MAINE_MINI = (function () {
     const onDone = opts.onDone || function () {};
 
     const region = window.MAINE_DATA.region(lat, opts.lon);
-    const walkBg = ({ desert: "hunt-desert-v5.png", plains: "hunt-plains-v5.png", south: "hunt-south-v4.png", mid: "hunt-mid-v4.png", north: "hunt-bg.png" })[region] || "hunt-bg.png";
+    const walkBg = coverRegion(lat,opts.lon)==="rockies" ? "lm-donner.png" : (({ desert: "hunt-desert-v5.png", plains: "hunt-plains-v5.png", south: "hunt-south-v4.png", mid: "hunt-mid-v4.png", north: "hunt-bg.png" })[region] || "hunt-bg.png");
+    const walkCovers=coverItems(coverRegion(lat,opts.lon),[[.12,.54],[.34,.58],[.72,.55],[.88,.64],[.22,.91],[.78,.94],[.43,.76]],w,h);
+    walkCovers.forEach(function(c){img(c.file);});
     [walkBg, "spr-hunter.png", "spr-gator-run.png", "spr-hog-run.png", "spr-deer-run.png", "spr-elk-run.png", "spr-turkey-run.png", "spr-bison-run.png", "spr-pronghorn-run.png", "spr-fox-run.png", "spr-rabbit-run.png", "spr-moose-run.png", "spr-bear-run.png", "spr-hunter-run.png", "spr-moose.png", "spr-bear.png"].forEach(img);
 
     let ammo = opts.ammo || 20;
@@ -732,9 +695,10 @@ window.MAINE_MINI = (function () {
         const nx = Math.max(24, Math.min(w - 24, player.x + mx * 2.7));
         const ny = Math.max(36, Math.min(h - 24, player.y + my * 2.7));
         let blocked = false;
-        for (let i = 0; i < HUNT_OBSTACLES.length; i++) {
-          const ob = HUNT_OBSTACLES[i];
-          if (Math.hypot(nx - ob.x * w, ny - ob.y * h) < ob.r * w + 12) { blocked = true; break; }
+        for (let i = 0; i < walkCovers.length; i++) {
+          const ob = walkCovers[i];
+          const rr = coverRect(ob,w,h,true);
+          if (Math.abs(nx - ob.x) < Math.min(30,rr.w*.22) + 6 && Math.abs((ny+12) - ob.foot) < 10) { blocked = true; break; }
         }
         if (!blocked) { player.x = nx; player.y = ny; }
       }
@@ -745,6 +709,7 @@ window.MAINE_MINI = (function () {
         ctx.fillRect(0, 0, w, h);
       }
 
+      const walkScene=[];
       // Move & draw animals
       for (let i = animals.length - 1; i >= 0; i--) {
         const a = animals[i];
@@ -754,6 +719,7 @@ window.MAINE_MINI = (function () {
           animals.splice(i, 1); spawnAnimal(); continue;
         }
         a.age = (a.age || 0) + 1;
+        walkScene.push({y:a.y+10,draw:function(){
         const stripIm = a.sp.strip ? img(a.sp.strip) : null;
         if (ready(stripIm)) {
           ctx.save();
@@ -763,7 +729,9 @@ window.MAINE_MINI = (function () {
           const fw = stripIm.naturalWidth / nf;
           const fh = stripIm.naturalHeight;
           const fi = Math.floor(a.age * 0.22) % nf;
-          const sw = fw * (a.sp.scale || 1), sh = fh * (a.sp.scale || 1);
+          const depth = Math.max(0, Math.min(1, (a.y / h - .24) / .70));
+          const perspective = .68 + depth * .47;
+          const sw = fw * (a.sp.scale || 1) * perspective, sh = fh * (a.sp.scale || 1) * perspective;
           ctx.drawImage(stripIm, fi * fw, 0, fw, fh, -sw / 2, -sh / 2, sw, sh);
           ctx.restore();
         } else {
@@ -773,10 +741,12 @@ window.MAINE_MINI = (function () {
           drawAnimatedSpecies(ctx, a.sp, a.sp.size * 2.1, a.sp.size * 1.6, a.age);
           ctx.restore();
         }
+        }});
       }
 
-      // Draw hunter sprite (Frozen Wasteland MFHUNT)
       player.step = (player.step || 0) + ((mx || my) ? 1 : 0);
+      walkScene.push({y:player.y+12,draw:function(){
+      // Draw hunter sprite (Frozen Wasteland MFHUNT)
       const hStrip = img("spr-hunter-run.png");
       const hSpr = img("spr-hunter.png");
       ctx.save();
@@ -800,6 +770,10 @@ window.MAINE_MINI = (function () {
         ctx.fillRect(-7, -14, 14, 24);
       }
       ctx.restore();
+
+      }});
+      walkCovers.forEach(function(c){walkScene.push({y:c.foot,draw:function(){drawPaintedCover(ctx,c,w,h,true);}});});
+      walkScene.sort(function(a,b){return a.y-b.y;}).forEach(function(o){o.draw();});
 
       // Update & draw bullets
       ctx.fillStyle = "#ffe88a";
@@ -863,7 +837,7 @@ window.MAINE_MINI = (function () {
       fire: function () { fire(); },
       debug: function () {
         return { mode: "walk", x: player.x, y: player.y, ammo: ammo, timeLeft: timeLeft,
-          carryLimit: carryLimit, shots: shots, hits: hits, meat: meat, background: walkBg };
+          carryLimit: carryLimit, shots: shots, hits: hits, meat: meat, background: walkBg, covers: walkCovers.map(function(c){return {file:c.file,loaded:ready(img(c.file)),foot:c.foot};}) };
       }
     };
   }
