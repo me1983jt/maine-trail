@@ -3,18 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#161b1f" />
+  <meta name="theme-color" content="#1e241b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>North of Portland: Maine Trail</title>
+  <title>The Long Road North: Maine Trail</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div id="rotate-hint" class="rotate-hint" aria-hidden="true">
     <div class="rotate-card">
-      <div class="rotate-icon">↻</div>
+      <div class="rotate-icon">&#8635;</div>
       <h2>Rotate to Landscape</h2>
-      <p>North of Portland is built for wide landscape play.</p>
+      <p>The Long Road North is built for wide landscape play.</p>
       <button id="btn-rotate-fs" class="btn btn-amber" type="button">Enter Landscape Fullscreen</button>
     </div>
   </div>
@@ -24,15 +24,16 @@
     <canvas id="title-canvas" class="title-canvas" width="960" height="432"></canvas>
     <div class="title-overlay">
       <div class="title-header">
-        <div class="title-badge">POST-COLLAPSE MAINE &bull; I-95 NORTH</div>
-        <h1>NORTH OF PORTLAND</h1>
-        <p class="title-sub">A Maine Frozen-Wasteland Trail Survival Game</p>
+        <div class="title-badge">POST-COLLAPSE EAST COAST &bull; MIAMI TO FORT KENT &bull; 2,000 MILES</div>
+        <h1>THE LONG ROAD NORTH</h1>
+        <p class="title-sub">Maine Trail &mdash; 1992 VGA Survival Edition</p>
       </div>
       <div class="title-actions">
         <button id="btn-new-game" class="btn btn-amber btn-lg" type="button">New Caravan</button>
-        <button id="btn-continue-save" class="btn btn-steel btn-lg hidden" type="button">Continue Saved Run</button>
+        <button id="btn-continue-save" class="btn btn-olive btn-lg hidden" type="button">Continue Saved Run</button>
+        <button id="btn-title-scores" class="btn btn-olive btn-lg" type="button">Top Ten</button>
         <button id="btn-title-guide" class="btn btn-journal btn-lg" type="button">Field Guide</button>
-        <button id="btn-title-fs" class="btn btn-steel btn-lg" type="button">Fullscreen</button>
+        <button id="btn-title-fs" class="btn btn-olive btn-lg" type="button">Fullscreen</button>
       </div>
       <div id="title-highscore" class="title-footer">Offline &bull; Landscape &bull; No Ads</div>
     </div>
@@ -42,10 +43,10 @@
   <section id="screen-setup" class="screen">
     <div class="setup-shell">
       <header class="top-strip">
-        <div class="strip-title">CARAVAN PREPARATION &mdash; PORTLAND RUINS</div>
+        <div class="strip-title">CARAVAN PREPARATION &mdash; MIAMI RUINS (MILE 0)</div>
         <div class="strip-actions">
-          <button id="btn-setup-back" class="btn btn-steel btn-sm" type="button">Back</button>
-          <button class="btn btn-steel btn-sm btn-fs-toggle" type="button">Fullscreen</button>
+          <button id="btn-setup-back" class="btn btn-olive btn-sm" type="button">Back</button>
+          <button class="btn btn-olive btn-sm btn-fs-toggle" type="button">Fullscreen</button>
         </div>
       </header>
       <div id="setup-body" class="setup-body journal-panel"></div>
@@ -56,7 +57,7 @@
     </div>
   </section>
 
-  <!-- MAIN GAME HUD (1992 Deluxe-inspired Landscape Layout) -->
+  <!-- MAIN GAME HUD (Olive-Drab & Dark-Wood Painted Deluxe Layout) -->
   <section id="screen-game" class="screen">
     <div class="hud-root">
       <!-- LEFT ICON COLUMN -->
@@ -88,12 +89,14 @@
         <!-- TOP BAR -->
         <header class="hud-topbar">
           <div class="topbar-left">
-            <span id="hud-location-name" class="loc-pill">Portland Ruins</span>
+            <span id="hud-location-name" class="loc-pill">Miami Ruins</span>
             <span id="hud-chips" class="chips-pill">0 Chips</span>
+            <span id="hud-salvage" class="salvage-pill">Salvage: Fair</span>
           </div>
           <div class="topbar-right">
-            <button id="btn-sound-toggle" class="btn btn-steel btn-xs" type="button">SFX: On</button>
-            <button id="btn-hud-fs" class="btn btn-steel btn-xs btn-fs-toggle" type="button">Fullscreen</button>
+            <button id="btn-scavenge" class="btn btn-olive btn-xs" type="button">Scavenge Fuel</button>
+            <button id="btn-sound-toggle" class="btn btn-olive btn-xs" type="button">SFX: On</button>
+            <button id="btn-hud-fs" class="btn btn-olive btn-xs btn-fs-toggle" type="button">Fullscreen</button>
           </div>
         </header>
 
@@ -128,15 +131,15 @@
         <footer class="hud-bottom">
           <div class="stat-block">
             <div class="stat-head">CONDITIONS</div>
-            <div class="stat-row"><span>Date</span><strong id="st-date">Mar 1, 2049</strong></div>
-            <div class="stat-row"><span>Weather</span><strong id="st-weather">Clear Frost</strong></div>
-            <div class="stat-row"><span>Temp</span><strong id="st-temp">22&deg;F</strong></div>
+            <div class="stat-row"><span>Date</span><strong id="st-date">Apr 1, 2049</strong></div>
+            <div class="stat-row"><span>Weather</span><strong id="st-weather">Warm Haze</strong></div>
+            <div class="stat-row"><span>Temp</span><strong id="st-temp">76&deg;F</strong></div>
           </div>
 
           <div class="stat-block">
             <div class="stat-head">DISTANCE</div>
-            <div class="stat-row"><span>Next</span><strong id="st-next-name">Freeport</strong></div>
-            <div class="stat-row"><span>To Go</span><strong id="st-to-go">18 mi</strong></div>
+            <div class="stat-row"><span>Next</span><strong id="st-next-name">Jacksonville</strong></div>
+            <div class="stat-row"><span>To Go</span><strong id="st-to-go">345 mi</strong></div>
             <div class="stat-row"><span>Traveled</span><strong id="st-traveled">0 mi</strong></div>
           </div>
 
@@ -149,7 +152,7 @@
 
           <div class="action-block">
             <button id="btn-continue" class="btn btn-amber btn-continue" type="button">Continue</button>
-            <button id="btn-options" class="btn btn-steel btn-options" type="button">Options</button>
+            <button id="btn-options" class="btn btn-olive btn-options" type="button">Options</button>
           </div>
         </footer>
       </main>
@@ -180,12 +183,12 @@
     </div>
   </section>
 
-  <!-- MODAL OVERLAY (Store, River Crossing, Hunting Minigame, Random Events, Tombstone, Options, End Score) -->
+  <!-- MODAL OVERLAY (Store, River Crossing, Fork Choice, Map, Hunting, Rapids, Events, Tombstone, Top Ten, Options, End Score) -->
   <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div id="modal-card" class="modal-card">
       <div class="modal-head">
         <h2 id="modal-title">OUTPOST</h2>
-        <button id="btn-modal-close" class="btn btn-steel btn-xs hidden" type="button">Close</button>
+        <button id="btn-modal-close" class="btn btn-olive btn-xs hidden" type="button">Close</button>
       </div>
       <div id="modal-body" class="modal-body"></div>
       <div id="modal-actions" class="modal-actions"></div>

@@ -1,4 +1,4 @@
-/* North of Portland — walk-and-aim hunt + St. John rapids */
+/* The Long Road North: Maine Trail (v3) — Walk-and-Aim Hunt (Frozen Wasteland Critters) & St. John Rapids */
 window.MAINE_MINI = (function () {
   const IMG = {};
   function img(name) {
@@ -9,7 +9,7 @@ window.MAINE_MINI = (function () {
     }
     return IMG[name];
   }
-  function ready(im) { return im && im.complete && im.naturalWidth > 0; }
+  function ready(im) { return !!(im && im.complete && im.naturalWidth > 0); }
 
   function drawCover(ctx, im, w, h, ox) {
     if (!ready(im)) return false;
@@ -17,698 +17,403 @@ window.MAINE_MINI = (function () {
     const scale = Math.max(w / im.naturalWidth, h / im.naturalHeight);
     const dw = im.naturalWidth * scale;
     const dh = im.naturalHeight * scale;
-    const x = (w - dw) / 2 + (ox || 0);
-    const y = (h - dh) / 2;
-    ctx.drawImage(im, x, y, dw, dh);
+    ctx.drawImage(im, (w - dw) / 2 + (ox || 0), (h - dh) / 2, dw, dh);
     return true;
   }
 
-  const DIRS = [
-    { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }, { x: -1, y: 1 },
-    { x: -1, y: 0 }, { x: -1, y: -1 }, { x: 0, y: -1 }, { x: 1, y: -1 }
-  ];
-  function normDir(dx, dy) {
-    const len = Math.hypot(dx, dy) || 1;
-    return { x: dx / len, y: dy / len };
-  }
-  function snap8(dx, dy) {
-    if (!dx && !dy) return { x: 1, y: 0 };
-    const ang = Math.atan2(dy, dx);
-    const i = (Math.round(ang / (Math.PI / 4)) + 8) % 8;
-    return normDir(DIRS[i].x, DIRS[i].y);
-  }
-
-  function circleHit(ax, ay, ar, bx, by, br) {
-    return Math.hypot(ax - bx, ay - by) < ar + br;
-  }
-
-  function segmentHitsCircle(x1, y1, x2, y2, cx, cy, r) {
-    const dx = x2 - x1, dy = y2 - y1;
-    const len2 = dx * dx + dy * dy || 1;
-    let t = ((cx - x1) * dx + (cy - y1) * dy) / len2;
-    t = Math.max(0, Math.min(1, t));
-    const px = x1 + t * dx, py = y1 + t * dy;
-    return Math.hypot(px - cx, py - cy) <= r;
-  }
-
-  // Obstacles placed to sit on the painted trees, rocks, logs and wreck.
   const HUNT_OBSTACLES = [
-    { x: 0.08, y: 0.22, r: 0.055, kind: "tree" },
-    { x: 0.16, y: 0.12, r: 0.05, kind: "tree" },
-    { x: 0.28, y: 0.16, r: 0.045, kind: "tree" },
-    { x: 0.70, y: 0.12, r: 0.05, kind: "tree" },
-    { x: 0.84, y: 0.16, r: 0.055, kind: "tree" },
-    { x: 0.93, y: 0.28, r: 0.05, kind: "tree" },
-    { x: 0.06, y: 0.78, r: 0.05, kind: "tree" },
-    { x: 0.18, y: 0.88, r: 0.045, kind: "tree" },
-    { x: 0.90, y: 0.82, r: 0.05, kind: "tree" },
-    { x: 0.40, y: 0.48, r: 0.07, kind: "wreck" },
-    { x: 0.78, y: 0.46, r: 0.075, kind: "rock" },
-    { x: 0.22, y: 0.46, r: 0.045, kind: "rock" },
-    { x: 0.55, y: 0.30, r: 0.04, kind: "rock" },
-    { x: 0.48, y: 0.78, r: 0.05, kind: "log" },
-    { x: 0.62, y: 0.70, r: 0.04, kind: "log" }
+    { x: 0.12, y: 0.22, r: 0.05 },
+    { x: 0.28, y: 0.18, r: 0.045 },
+    { x: 0.72, y: 0.16, r: 0.05 },
+    { x: 0.86, y: 0.24, r: 0.05 },
+    { x: 0.20, y: 0.76, r: 0.045 },
+    { x: 0.78, y: 0.74, r: 0.05 }
   ];
 
-  const SPECIES = [
-    { name: "Snowshoe Hare", meat: 12, speed: 1.15, flee: 2.1, size: 11, color: "#f4f7f8" },
-    { name: "White-Tail Deer", meat: 38, speed: 0.85, flee: 2.4, size: 18, color: "#8a5a38" },
-    { name: "Rad-Lynx", meat: 26, speed: 1.05, flee: 2.2, size: 15, color: "#7d8f62" },
-    { name: "Bull Moose", meat: 70, speed: 0.55, flee: 1.7, size: 26, color: "#3e2e24" }
-  ];
-
-  function createWalkHunt(canvas, opts) {
+  function createWalkHuntSession(canvas, opts) {
     const ctx = canvas.getContext("2d");
-    const w = canvas.width;
-    const h = canvas.height;
-    const bg = img("hunt-bg.png");
-    const obstacles = HUNT_OBSTACLES.map(function (o) {
-      return { x: o.x * w, y: o.y * h, r: o.r * Math.min(w, h) * 1.15, kind: o.kind };
-    });
-    let ammo = opts.ammo;
-    let meat = 0;
-    let shots = 0;
-    let hits = 0;
-    let timeLeft = opts.seconds || 45;
-    let running = true;
-    let hunter = { x: w * 0.58, y: h * 0.90, face: { x: 0, y: -1 }, walk: 0 };
-    let move = { x: 0, y: 0 };
-    let aim = null;
-    let tapTarget = null;
-    let bullets = [];
-    let animals = [];
-    let pops = [];
-    let keys = {};
-    let joy = { active: false, dx: 0, dy: 0, id: null };
+    const w = canvas.width, h = canvas.height;
+    const lat = opts.lat || 43;
     const yieldMult = opts.yieldMult || 1;
-    const CARRY = 100;
+    const carryLimit = opts.carryLimit || 150;
+    const onUpdate = opts.onUpdate || function () {};
+    const onDone = opts.onDone || function () {};
 
-    function blocked(x, y, rad) {
-      if (x < 16 || y < 16 || x > w - 16 || y > h - 16) return true;
-      for (let i = 0; i < obstacles.length; i++) {
-        if (circleHit(x, y, rad, obstacles[i].x, obstacles[i].y, obstacles[i].r * 0.55)) return true;
-      }
-      return false;
-    }
+    ["hunt-bg.png", "spr-hunter.png", "spr-moose.png", "spr-bear.png"].forEach(img);
+
+    let ammo = opts.ammo || 20;
+    let meat = 0, shots = 0, hits = 0, timeLeft = 32;
+    let running = true;
+    const player = { x: w * 0.5, y: h * 0.56, vx: 0, vy: 0, aimX: 1, aimY: 0 };
+    const keys = {};
+    const pad = { dx: 0, dy: 0 };
+    const bullets = [];
+    const animals = [];
+    const pops = [];
+
+    const SPECIES = lat < 36
+      ? [
+          { id: "boar",   name: "Wild Boar",  meat: 48, speed: 1.4, size: 22, hp: 1, spr: "spr-bear.png",  scale: 0.75 },
+          { id: "deer",   name: "Whitetail",  meat: 60, speed: 1.8, size: 22, hp: 1, spr: "spr-moose.png", scale: 0.68 },
+          { id: "turkey", name: "Wild Turkey",meat: 24, speed: 2.0, size: 15, hp: 1, spr: null,            color: "#523b2c" }
+        ]
+      : [
+          { id: "moose",  name: "Bull Moose", meat: 95, speed: 1.15,size: 28, hp: 2, spr: "spr-moose.png", scale: 0.95 },
+          { id: "bear",   name: "Black Bear", meat: 75, speed: 1.35,size: 25, hp: 2, spr: "spr-bear.png",  scale: 0.90 },
+          { id: "deer",   name: "Whitetail",  meat: 58, speed: 1.75,size: 21, hp: 1, spr: "spr-moose.png", scale: 0.68 },
+          { id: "hare",   name: "Snowshoe Hare",meat: 18,speed: 2.3, size: 13, hp: 1, spr: null,            color: "#e6edf2" }
+        ];
 
     function spawnAnimal() {
       const sp = SPECIES[Math.floor(Math.random() * SPECIES.length)];
-      let x, y, tries = 0;
-      do {
-        x = 40 + Math.random() * (w - 80);
-        y = 40 + Math.random() * (h * 0.62);
-        tries++;
-      } while (blocked(x, y, sp.size) && tries < 20);
-      const ang = Math.random() * Math.PI * 2;
+      const fromLeft = Math.random() < 0.5;
       animals.push({
-        sp: sp, x: x, y: y,
-        vx: Math.cos(ang) * sp.speed, vy: Math.sin(ang) * sp.speed,
-        flee: 0, turn: 40 + Math.random() * 80
+        sp: sp,
+        x: fromLeft ? -26 : w + 26,
+        y: h * (0.24 + Math.random() * 0.58),
+        vx: (fromLeft ? 1 : -1) * (sp.speed + Math.random() * 0.5),
+        vy: (Math.random() - 0.5) * 0.45,
+        hp: sp.hp
       });
     }
-    for (let i = 0; i < 5; i++) spawnAnimal();
+    for (let i = 0; i < 4; i++) spawnAnimal();
 
-    function fire() {
+    function fire(tx, ty) {
       if (!running || ammo <= 0) return;
-      const dir = aim || hunter.face;
-      ammo -= 1;
-      shots += 1;
-      bullets.push({
-        x: hunter.x + dir.x * 18,
-        y: hunter.y + dir.y * 18,
-        vx: dir.x * 9.2,
-        vy: dir.y * 9.2,
-        life: 70
-      });
-      if (window.MAINE_SFX) window.MAINE_SFX.shot();
-      animals.forEach(function (a) {
-        if (Math.hypot(a.x - hunter.x, a.y - hunter.y) < 220) a.flee = 90;
-      });
-      report();
-      if (ammo <= 0) setTimeout(stop, 450);
-    }
-
-    function report() {
-      if (opts.onUpdate) opts.onUpdate({ ammo: ammo, meat: Math.min(CARRY, meat), rawMeat: meat, timeLeft: timeLeft });
-    }
-
-    function canvasPoint(ev) {
-      const rect = canvas.getBoundingClientRect();
-      return {
-        x: (ev.clientX - rect.left) * (w / rect.width),
-        y: (ev.clientY - rect.top) * (h / rect.height)
-      };
-    }
-
-    function onCanvasDown(ev) {
-      if (!running) return;
-      const p = canvasPoint(ev);
-      tapTarget = p;
-      hunter.face = snap8(p.x - hunter.x, p.y - hunter.y);
-      aim = hunter.face;
-    }
-    canvas.addEventListener("pointerdown", onCanvasDown);
-
-    function bindPad(el, onDir, onEnd) {
-      if (!el) return;
-      function setFrom(ev) {
-        const r = el.getBoundingClientRect();
-        const dx = ev.clientX - (r.left + r.width / 2);
-        const dy = ev.clientY - (r.top + r.height / 2);
-        onDir(dx, dy);
+      let dx = player.aimX, dy = player.aimY;
+      if (typeof tx === "number" && typeof ty === "number") {
+        dx = tx - player.x; dy = ty - player.y;
       }
-      el.addEventListener("pointerdown", function (ev) {
-        ev.preventDefault();
-        el.setPointerCapture(ev.pointerId);
-        setFrom(ev);
-      });
-      el.addEventListener("pointermove", function (ev) {
-        if (ev.buttons || ev.pressure > 0) setFrom(ev);
-      });
-      function end() { if (onEnd) onEnd(); }
-      el.addEventListener("pointerup", end);
-      el.addEventListener("pointercancel", end);
-    }
-
-    const joyEl = document.getElementById("hunt-joystick");
-    const knob = document.getElementById("hunt-knob");
-    bindPad(joyEl, function (dx, dy) {
-      const max = 42;
       const len = Math.hypot(dx, dy) || 1;
-      const cl = Math.min(max, len);
-      joy.active = true;
-      joy.dx = (dx / len) * (cl / max);
-      joy.dy = (dy / len) * (cl / max);
-      if (knob) knob.style.transform = "translate(" + (dx / len) * cl + "px," + (dy / len) * cl + "px)";
-      tapTarget = null;
-    }, function () {
-      joy.active = false;
-      joy.dx = 0; joy.dy = 0;
-      if (knob) knob.style.transform = "translate(0,0)";
-    });
-
-    document.querySelectorAll("[data-aim]").forEach(function (btn) {
-      btn.addEventListener("pointerdown", function (ev) {
-        ev.preventDefault();
-        const parts = btn.getAttribute("data-aim").split(",");
-        aim = snap8(parseFloat(parts[0]), parseFloat(parts[1]));
-        hunter.face = aim;
-      });
-    });
-    const fireBtn = document.getElementById("hunt-fire");
-    if (fireBtn) fireBtn.addEventListener("pointerdown", function (ev) { ev.preventDefault(); fire(); });
-
-    function onKey(ev, down) {
-      const k = ev.key.toLowerCase();
-      if (["arrowup","arrowdown","arrowleft","arrowright"," ","w","a","s","d"].indexOf(k) >= 0) ev.preventDefault();
-      keys[k] = down;
-      if (down && k.indexOf("arrow") === 0) {
-        const ax = (k === "arrowright" ? 1 : 0) + (k === "arrowleft" ? -1 : 0);
-        const ay = (k === "arrowdown" ? 1 : 0) + (k === "arrowup" ? -1 : 0);
-        if (ax || ay) { aim = snap8(ax, ay); hunter.face = aim; }
-      }
-      if (down && (k === " " || k === "f")) fire();
-    }
-    function kd(ev) { onKey(ev, true); }
-    function ku(ev) { onKey(ev, false); }
-    window.addEventListener("keydown", kd);
-    window.addEventListener("keyup", ku);
-
-    function drawHunter() {
-      const f = aim || hunter.face;
-      ctx.save();
-      ctx.translate(hunter.x, hunter.y);
-      ctx.rotate(Math.atan2(f.y, f.x));
-      ctx.fillStyle = "rgba(0,0,0,0.28)";
-      ctx.beginPath();
-      ctx.ellipse(0, 8, 12, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#3d4a3a";
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 9, 7, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#c4a574";
-      ctx.beginPath();
-      ctx.arc(2, -2, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#2a2118";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(4, 0);
-      ctx.lineTo(22, 0);
-      ctx.stroke();
-      ctx.restore();
+      dx /= len; dy /= len;
+      player.aimX = dx; player.aimY = dy;
+      ammo -= 1; shots += 1;
+      bullets.push({ x: player.x + dx * 16, y: player.y + dy * 16, vx: dx * 10, vy: dy * 10, life: 42 });
+      if (window.MAINE_SFX) window.MAINE_SFX.shot();
+      onUpdate({ ammo, meat: Math.min(carryLimit, meat), rawMeat: meat, timeLeft });
+      if (ammo <= 0) setTimeout(stop, 420);
     }
 
-    function drawAnimal(a) {
+    function onKeyDown(e) {
+      keys[e.code] = true;
+      if (e.code === "Space") { e.preventDefault(); fire(); }
+    }
+    function onKeyUp(e) { keys[e.code] = false; }
+    function onPointerDown(e) {
+      const rect = canvas.getBoundingClientRect();
+      const cx = (e.clientX - rect.left) * (w / rect.width);
+      const cy = (e.clientY - rect.top) * (h / rect.height);
+      fire(cx, cy);
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    canvas.addEventListener("pointerdown", onPointerDown);
+
+    let lastSec = performance.now();
+    let rafId = 0;
+
+    function drawFallbackAnimal(a) {
       ctx.save();
       ctx.translate(a.x, a.y);
       if (a.vx < 0) ctx.scale(-1, 1);
-      const s = a.sp.size;
-      ctx.fillStyle = "rgba(0,0,0,0.22)";
-      ctx.beginPath();
-      ctx.ellipse(0, s * 0.45, s * 0.7, s * 0.22, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = a.sp.color;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, s * 0.72, s * 0.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(s * 0.62, -s * 0.22, s * 0.26, 0, Math.PI * 2);
-      ctx.fill();
-      if (a.sp.name === "Bull Moose" || a.sp.name === "White-Tail Deer") {
-        ctx.strokeStyle = "#e6d7c2";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(s * 0.6, -s * 0.42);
-        ctx.lineTo(s * 0.85, -s * 0.85);
-        ctx.stroke();
-      }
-      if (a.sp.name === "Rad-Lynx") {
-        ctx.fillStyle = "#d6f08a";
-        ctx.beginPath();
-        ctx.arc(s * 0.7, -s * 0.28, 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      ctx.fillStyle = a.sp.color || "#8a623c";
+      ctx.fillRect(-a.sp.size * 0.7, -a.sp.size * 0.45, a.sp.size * 1.4, a.sp.size * 0.7);
+      ctx.fillRect(a.sp.size * 0.45, -a.sp.size * 0.8, a.sp.size * 0.45, a.sp.size * 0.45);
+      ctx.fillStyle = "#221810";
+      ctx.fillRect(-a.sp.size * 0.55, a.sp.size * 0.25, 4, a.sp.size * 0.4);
+      ctx.fillRect(a.sp.size * 0.25, a.sp.size * 0.25, 4, a.sp.size * 0.4);
       ctx.restore();
-    }
-
-    let last = performance.now();
-    let secAcc = 0;
-    let raf = 0;
-
-    function step(dt) {
-      let mx = 0, my = 0;
-      if (keys.a) mx -= 1;
-      if (keys.d) mx += 1;
-      if (keys.w) my -= 1;
-      if (keys.s) my += 1;
-      if (joy.active) { mx = joy.dx; my = joy.dy; }
-
-      if (tapTarget && !joy.active && !mx && !my) {
-        const dx = tapTarget.x - hunter.x;
-        const dy = tapTarget.y - hunter.y;
-        if (Math.hypot(dx, dy) < 8) tapTarget = null;
-        else { mx = dx; my = dy; }
-      }
-
-      if (mx || my) {
-        const dir = normDir(mx, my);
-        const spd = 2.15 * (dt / 16.7);
-        const nx = hunter.x + dir.x * spd * Math.min(1.4, Math.hypot(mx, my) || 1);
-        const ny = hunter.y + dir.y * spd * Math.min(1.4, Math.hypot(mx, my) || 1);
-        if (!blocked(nx, hunter.y, 10)) hunter.x = nx;
-        if (!blocked(hunter.x, ny, 10)) hunter.y = ny;
-        hunter.face = snap8(dir.x, dir.y);
-        if (!aim || joy.active || keys.a || keys.d || keys.w || keys.s) {
-          aim = hunter.face;
-        }
-        hunter.walk += 0.2;
-      }
-
-      for (let i = bullets.length - 1; i >= 0; i--) {
-        const b = bullets[i];
-        const ox = b.x, oy = b.y;
-        b.x += b.vx * (dt / 16.7);
-        b.y += b.vy * (dt / 16.7);
-        b.life -= 1;
-        let dead = b.life <= 0 || b.x < 0 || b.y < 0 || b.x > w || b.y > h;
-        if (!dead) {
-          for (let o = 0; o < obstacles.length; o++) {
-            if (segmentHitsCircle(ox, oy, b.x, b.y, obstacles[o].x, obstacles[o].y, obstacles[o].r * 0.78)) {
-              dead = true;
-              pops.push({ x: b.x, y: b.y, text: "Blocked", life: 22, good: false });
-              break;
-            }
-          }
-        }
-        if (!dead) {
-          for (let a = animals.length - 1; a >= 0; a--) {
-            const an = animals[a];
-            if (segmentHitsCircle(ox, oy, b.x, b.y, an.x, an.y, an.sp.size * 0.85)) {
-              const gained = Math.round(an.sp.meat * yieldMult);
-              meat += gained;
-              hits += 1;
-              pops.push({ x: an.x, y: an.y - 12, text: "+" + gained + " lb", life: 36, good: true });
-              animals.splice(a, 1);
-              spawnAnimal();
-              dead = true;
-              report();
-              if (meat >= CARRY) stop();
-              break;
-            }
-          }
-        }
-        if (dead) bullets.splice(i, 1);
-      }
-
-      animals.forEach(function (a) {
-        const dist = Math.hypot(a.x - hunter.x, a.y - hunter.y);
-        if (dist < 130) a.flee = Math.max(a.flee, 50);
-        if (a.flee > 0) {
-          a.flee -= 1;
-          const away = normDir(a.x - hunter.x, a.y - hunter.y);
-          a.vx = away.x * a.sp.flee;
-          a.vy = away.y * a.sp.flee;
-        } else {
-          a.turn -= 1;
-          if (a.turn <= 0) {
-            const ang = Math.random() * Math.PI * 2;
-            a.vx = Math.cos(ang) * a.sp.speed;
-            a.vy = Math.sin(ang) * a.sp.speed;
-            a.turn = 50 + Math.random() * 90;
-          }
-        }
-        const nx = a.x + a.vx * (dt / 16.7);
-        const ny = a.y + a.vy * (dt / 16.7);
-        if (blocked(nx, ny, a.sp.size * 0.4)) {
-          a.vx *= -1; a.vy *= -1; a.turn = 20;
-        } else {
-          a.x = nx; a.y = ny;
-        }
-      });
-
-      for (let i = pops.length - 1; i >= 0; i--) {
-        pops[i].y -= 0.6;
-        pops[i].life -= 1;
-        if (pops[i].life <= 0) pops.splice(i, 1);
-      }
-    }
-
-    function draw() {
-      if (!drawCover(ctx, bg, w, h, 0)) {
-        ctx.fillStyle = "#d5e4ee";
-        ctx.fillRect(0, 0, w, h);
-      }
-      obstacles.forEach(function (o) {
-        ctx.strokeStyle = "rgba(20, 28, 24, 0.28)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(o.x, o.y + o.r * 0.25, o.r * 0.85, o.r * 0.42, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      });
-      animals.forEach(drawAnimal);
-      bullets.forEach(function (b) {
-        ctx.strokeStyle = "#ffe08a";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(b.x, b.y);
-        ctx.lineTo(b.x - b.vx * 1.6, b.y - b.vy * 1.6);
-        ctx.stroke();
-      });
-      drawHunter();
-      const f = aim || hunter.face;
-      ctx.strokeStyle = "rgba(255, 220, 120, 0.7)";
-      ctx.setLineDash([4, 5]);
-      ctx.beginPath();
-      ctx.moveTo(hunter.x + f.x * 24, hunter.y + f.y * 24);
-      ctx.lineTo(hunter.x + f.x * 70, hunter.y + f.y * 70);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      pops.forEach(function (p) {
-        ctx.fillStyle = p.good ? "#143d1c" : "#6d1c14";
-        ctx.font = "bold 14px sans-serif";
-        ctx.fillText(p.text, p.x - 16, p.y);
-      });
     }
 
     function loop(now) {
       if (!running) return;
-      const dt = Math.min(40, now - last);
-      last = now;
-      secAcc += dt;
-      if (secAcc >= 1000) {
-        secAcc -= 1000;
-        timeLeft -= 1;
-        report();
+      if (now - lastSec >= 1000) {
+        timeLeft -= 1; lastSec = now;
+        if (animals.length < 5 && Math.random() < 0.75) spawnAnimal();
+        onUpdate({ ammo, meat: Math.min(carryLimit, meat), rawMeat: meat, timeLeft });
         if (timeLeft <= 0) { stop(); return; }
       }
-      step(dt);
-      draw();
-      raf = requestAnimationFrame(loop);
+
+      // Move hunter
+      let mx = pad.dx, my = pad.dy;
+      if (keys.ArrowLeft || keys.KeyA) mx -= 1;
+      if (keys.ArrowRight || keys.KeyD) mx += 1;
+      if (keys.ArrowUp || keys.KeyW) my -= 1;
+      if (keys.ArrowDown || keys.KeyS) my += 1;
+      if (mx || my) {
+        const l = Math.hypot(mx, my);
+        mx /= l; my /= l;
+        player.aimX = mx; player.aimY = my;
+        const nx = Math.max(24, Math.min(w - 24, player.x + mx * 2.7));
+        const ny = Math.max(36, Math.min(h - 24, player.y + my * 2.7));
+        let blocked = false;
+        for (let i = 0; i < HUNT_OBSTACLES.length; i++) {
+          const ob = HUNT_OBSTACLES[i];
+          if (Math.hypot(nx - ob.x * w, ny - ob.y * h) < ob.r * w + 12) { blocked = true; break; }
+        }
+        if (!blocked) { player.x = nx; player.y = ny; }
+      }
+
+      // Draw background
+      if (!drawCover(ctx, img("hunt-bg.png"), w, h)) {
+        ctx.fillStyle = lat < 36 ? "#4c5b3a" : "#cfdce3";
+        ctx.fillRect(0, 0, w, h);
+      }
+      if (lat < 36) {
+        ctx.fillStyle = "rgba(95, 115, 48, 0.28)";
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // Move & draw animals
+      for (let i = animals.length - 1; i >= 0; i--) {
+        const a = animals[i];
+        a.x += a.vx; a.y += a.vy;
+        if (a.y < 36 || a.y > h - 26) a.vy *= -1;
+        if (a.x < -60 || a.x > w + 60) {
+          animals.splice(i, 1); spawnAnimal(); continue;
+        }
+        const spr = a.sp.spr ? img(a.sp.spr) : null;
+        if (ready(spr)) {
+          ctx.save();
+          ctx.translate(a.x, a.y);
+          if (a.vx < 0) ctx.scale(-1, 1);
+          const sw = spr.naturalWidth * (a.sp.scale || 1);
+          const sh = spr.naturalHeight * (a.sp.scale || 1);
+          ctx.drawImage(spr, -sw / 2, -sh / 2, sw, sh);
+          ctx.restore();
+        } else {
+          drawFallbackAnimal(a);
+        }
+      }
+
+      // Draw hunter sprite (Frozen Wasteland MFHUNT)
+      const hSpr = img("spr-hunter.png");
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      ctx.strokeStyle = "rgba(255, 224, 120, 0.7)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(player.aimX * 30, player.aimY * 30);
+      ctx.stroke();
+      if (ready(hSpr)) {
+        if (player.aimX < 0) ctx.scale(-1, 1);
+        ctx.drawImage(hSpr, -hSpr.naturalWidth / 2, -hSpr.naturalHeight / 2, hSpr.naturalWidth, hSpr.naturalHeight);
+      } else {
+        ctx.fillStyle = "#e07a24";
+        ctx.fillRect(-7, -14, 14, 24);
+      }
+      ctx.restore();
+
+      // Update & draw bullets
+      ctx.fillStyle = "#ffe88a";
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.x += b.vx; b.y += b.vy; b.life -= 1;
+        ctx.fillRect(b.x - 2, b.y - 2, 5, 5);
+        let hit = false;
+        for (let j = animals.length - 1; j >= 0; j--) {
+          const a = animals[j];
+          if (Math.hypot(b.x - a.x, b.y - a.y) < a.sp.size + 6) {
+            a.hp -= 1;
+            hit = true;
+            if (a.hp <= 0) {
+              const gained = Math.round(a.sp.meat * yieldMult);
+              meat += gained; hits += 1;
+              pops.push({ x: a.x, y: a.y - 12, text: "+" + gained + " lb " + a.sp.name, life: 42, good: true });
+              animals.splice(j, 1);
+              spawnAnimal();
+            } else {
+              pops.push({ x: a.x, y: a.y - 12, text: "Hit!", life: 24, good: true });
+            }
+            onUpdate({ ammo, meat: Math.min(carryLimit, meat), rawMeat: meat, timeLeft });
+            break;
+          }
+        }
+        if (hit || b.life <= 0 || b.x < 0 || b.x > w || b.y < 0 || b.y > h) {
+          bullets.splice(i, 1);
+        }
+      }
+
+      // Floating pops
+      for (let i = pops.length - 1; i >= 0; i--) {
+        const p = pops[i];
+        ctx.fillStyle = p.good ? "#fff3a6" : "#ff9b8a";
+        ctx.font = "bold 12px sans-serif";
+        ctx.fillText(p.text, p.x - 26, p.y);
+        p.y -= 0.7; p.life -= 1;
+        if (p.life <= 0) pops.splice(i, 1);
+      }
+
+      if (meat >= carryLimit) { stop(); return; }
+      rafId = requestAnimationFrame(loop);
     }
 
     function stop() {
       if (!running) return;
       running = false;
-      cancelAnimationFrame(raf);
-      canvas.removeEventListener("pointerdown", onCanvasDown);
-      window.removeEventListener("keydown", kd);
-      window.removeEventListener("keyup", ku);
-      if (opts.onDone) opts.onDone({
-        ammoLeft: ammo,
-        shots: shots,
-        hits: hits,
-        meatCarried: Math.min(CARRY, meat),
-        rawMeat: meat
-      });
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      onDone({ ammoLeft: ammo, shots: shots, hits: hits, meatCarried: Math.min(carryLimit, meat), rawMeat: meat });
     }
 
-    report();
-    raf = requestAnimationFrame(loop);
+    rafId = requestAnimationFrame(loop);
     return {
-      stop: stop,
-      debug: function () {
-        return { hunter: hunter, animals: animals.length, ammo: ammo, meat: meat, running: running, shots: shots };
-      },
-      nudge: function (dx, dy) { move.x = dx; move.y = dy; hunter.x += dx; hunter.y += dy; },
-      fire: fire
+      stop,
+      setPad: function (dx, dy) { pad.dx = dx; pad.dy = dy; },
+      fire: function () { fire(); }
     };
   }
 
-  function createRapids(canvas, opts) {
+  function createRapidsSession(canvas, opts) {
     const ctx = canvas.getContext("2d");
-    const w = canvas.width;
-    const h = canvas.height;
-    const bg = img("rapids.png");
-    let running = true;
-    let raft = { x: w * 0.5, y: h * 0.78, vx: 0 };
-    let scroll = 0;
-    let steer = 0;
-    let keys = {};
-    let hazards = [];
-    let hits = 0;
-    let distance = 0;
-    const goal = opts.distance || 2400;
-    let spawnAcc = 0;
-    let invuln = 0;
-    let finished = false;
+    const w = canvas.width, h = canvas.height;
     const guided = !!opts.guided;
+    const onUpdate = opts.onUpdate || function () {};
+    const onDone = opts.onDone || function () {};
+    img("rapids.png");
 
-    function spawn() {
-      const kinds = ["rock", "ice", "wreck", "whirl"];
-      const kind = kinds[Math.floor(Math.random() * kinds.length)];
-      const margin = w * 0.22;
+    let running = true;
+    let hull = 100;
+    let progress = 0;
+    const goal = 100;
+    let raftX = w * 0.5;
+    const raftY = h * 0.74;
+    let steer = 0;
+    let invuln = 0;
+    let tick = 0;
+    const keys = {};
+    const hazards = [];
+
+    function spawnHazard() {
+      const bank = w * 0.14;
       hazards.push({
-        kind: kind,
-        x: margin + Math.random() * (w - margin * 2),
-        y: -40,
-        r: kind === "wreck" ? 28 : kind === "whirl" ? 26 : 20,
-        spin: Math.random() * Math.PI
+        x: bank + Math.random() * (w - bank * 2),
+        y: -24,
+        r: 14 + Math.random() * 11,
+        kind: Math.random() < 0.65 ? "rock" : "ice"
       });
     }
 
-    function onKey(ev, down) {
-      const k = ev.key.toLowerCase();
-      if (k === "arrowleft" || k === "arrowright" || k === "a" || k === "d") {
-        ev.preventDefault();
-        keys[k] = down;
-      }
+    function onKeyDown(e) { keys[e.code] = true; }
+    function onKeyUp(e) { keys[e.code] = false; }
+    function onPointer(e) {
+      const rect = canvas.getBoundingClientRect();
+      const cx = (e.clientX - rect.left) * (w / rect.width);
+      steer = cx < raftX - 10 ? -1 : (cx > raftX + 10 ? 1 : 0);
     }
-    function kd(ev) { onKey(ev, true); }
-    function ku(ev) { onKey(ev, false); }
-    window.addEventListener("keydown", kd);
-    window.addEventListener("keyup", ku);
+    function onPointerUp() { steer = 0; }
 
-    function hold(id, dir) {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const down = function (ev) { ev.preventDefault(); steer = dir; };
-      const up = function () { if (steer === dir) steer = 0; };
-      el.addEventListener("pointerdown", down);
-      el.addEventListener("pointerup", up);
-      el.addEventListener("pointercancel", up);
-      el.addEventListener("pointerleave", up);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    canvas.addEventListener("pointerdown", onPointer);
+    canvas.addEventListener("pointermove", function (e) { if (e.buttons) onPointer(e); });
+    canvas.addEventListener("pointerup", onPointerUp);
+
+    let rafId = 0;
+
+    function drawTimberRaft(x, y, t) {
+      ctx.save();
+      ctx.translate(x, y + Math.sin(t * 0.25) * 1.5);
+      // Wake foam
+      ctx.strokeStyle = "rgba(230, 245, 255, 0.7)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-18, 16); ctx.lineTo(-26, 30);
+      ctx.moveTo(18, 16);  ctx.lineTo(26, 30);
+      ctx.stroke();
+      // Steel float drums
+      ctx.fillStyle = "#52635c";
+      ctx.fillRect(-20, -14, 7, 28);
+      ctx.fillRect(13, -14, 7, 28);
+      // Timber deck planks
+      ctx.fillStyle = "#7a5230";
+      ctx.fillRect(-15, -16, 30, 32);
+      ctx.fillStyle = "#57371d";
+      for (let py = -12; py <= 12; py += 6) ctx.fillRect(-15, py, 30, 2);
+      // Cargo tarp + plow rig silhouette
+      ctx.fillStyle = "#3f4c36";
+      ctx.fillRect(-10, -10, 20, 18);
+      ctx.fillStyle = "#c98b32";
+      ctx.fillRect(-6, -13, 12, 4);
+      ctx.restore();
     }
-    hold("rapids-left", -1);
-    hold("rapids-right", 1);
 
-    let last = performance.now();
-    let raf = 0;
+    function loop() {
+      if (!running) return;
+      tick += 1;
+      progress += guided ? 0.14 : 0.12;
+      if (invuln > 0) invuln -= 1;
 
-    function step(dt) {
-      const k = dt / 16.7;
       let dir = steer;
-      if (keys.arrowleft || keys.a) dir = -1;
-      if (keys.arrowright || keys.d) dir = 1;
-      if (guided) {
-        let threat = null;
-        hazards.forEach(function (hz) {
-          if (hz.y > raft.y - 180 && hz.y < raft.y + 10) {
-            if (!threat || hz.y > threat.y) threat = hz;
-          }
-        });
-        if (threat && Math.abs(threat.x - raft.x) < 46) dir = threat.x > raft.x ? -1 : 1;
-        else dir = (w * 0.5 - raft.x) * 0.01;
-      }
-      raft.vx += dir * 0.55 * k;
-      raft.vx *= 0.86;
-      raft.x += raft.vx * k;
-      const leftBank = w * 0.18;
-      const rightBank = w * 0.82;
-      if (raft.x < leftBank) { raft.x = leftBank; raft.vx = 0; }
-      if (raft.x > rightBank) { raft.x = rightBank; raft.vx = 0; }
+      if (keys.ArrowLeft || keys.KeyA) dir = -1;
+      if (keys.ArrowRight || keys.KeyD) dir = 1;
+      raftX = Math.max(w * 0.15, Math.min(w * 0.85, raftX + dir * (guided ? 4.4 : 3.6)));
 
-      const speed = 3.4 * k;
-      scroll += speed;
-      distance += speed;
-      spawnAcc += speed;
-      if (spawnAcc > 150) {
-        spawnAcc = 0;
-        spawn();
-        if (Math.random() < 0.45) spawn();
-      }
-      if (invuln > 0) invuln -= k;
+      if (tick % (guided ? 34 : 26) === 0) spawnHazard();
 
+      if (!drawCover(ctx, img("rapids.png"), w, h)) {
+        ctx.fillStyle = "#1c4a5e";
+        ctx.fillRect(0, 0, w, h);
+      }
+      // Whitewater streaks
+      ctx.fillStyle = "rgba(230, 245, 255, 0.28)";
+      for (let i = 0; i < 18; i++) {
+        const wy = ((i * 39 + tick * 4.5) % (h + 20)) - 10;
+        const wx = w * 0.15 + ((i * 97) % Math.floor(w * 0.7));
+        ctx.fillRect(wx, wy, 3, 16);
+      }
+
+      // Hazards
       for (let i = hazards.length - 1; i >= 0; i--) {
         const hz = hazards[i];
-        hz.y += speed * (hz.kind === "ice" ? 0.85 : 1);
-        hz.spin += 0.04;
-        if (hz.kind === "whirl") {
-          const dx = raft.x - hz.x;
-          const dy = raft.y - hz.y;
-          const d = Math.hypot(dx, dy);
-          if (d < 90 && d > 1) raft.x -= (dx / d) * 0.7 * k;
-        }
-        if (invuln <= 0 && circleHit(raft.x, raft.y, 16, hz.x, hz.y, hz.r * 0.72)) {
-          hits += 1;
-          invuln = 40;
-          raft.vx += (raft.x < hz.x ? -3 : 3);
-          if (window.MAINE_SFX) window.MAINE_SFX.alert();
-          if (opts.onHit) opts.onHit(hz.kind, hits);
-        }
-        if (hz.y > h + 50) hazards.splice(i, 1);
-      }
-
-      if (opts.onUpdate) opts.onUpdate({
-        progress: Math.min(1, distance / goal),
-        hits: hits,
-        distance: distance
-      });
-      if (distance >= goal) finish(false);
-    }
-
-    function drawHazard(hz) {
-      ctx.save();
-      ctx.translate(hz.x, hz.y);
-      if (hz.kind === "rock") {
-        ctx.fillStyle = "#4d5558";
+        hz.y += guided ? 3.2 : 3.7;
         ctx.beginPath();
-        ctx.ellipse(0, 0, hz.r, hz.r * 0.75, 0, 0, Math.PI * 2);
+        ctx.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2);
+        ctx.fillStyle = hz.kind === "rock" ? "#474a4d" : "#cce4ef";
         ctx.fill();
-        ctx.fillStyle = "#d7e6ef";
-        ctx.beginPath();
-        ctx.ellipse(-4, -6, hz.r * 0.45, hz.r * 0.25, 0, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (hz.kind === "ice") {
-        ctx.fillStyle = "#e7f4fb";
-        ctx.strokeStyle = "#8eb6cc";
+        ctx.strokeStyle = "#1d2226";
         ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(-hz.r, 4);
-        ctx.lineTo(-hz.r * 0.3, -hz.r * 0.7);
-        ctx.lineTo(hz.r * 0.8, -hz.r * 0.3);
-        ctx.lineTo(hz.r * 0.5, hz.r * 0.6);
-        ctx.closePath();
-        ctx.fill();
         ctx.stroke();
-      } else if (hz.kind === "wreck") {
-        ctx.fillStyle = "#5a3a28";
-        ctx.fillRect(-hz.r, -10, hz.r * 2, 20);
-        ctx.fillStyle = "#3a281c";
-        ctx.fillRect(-hz.r * 0.4, -16, hz.r * 0.8, 8);
-      } else {
-        ctx.strokeStyle = "rgba(210, 236, 245, 0.85)";
-        ctx.lineWidth = 3;
-        for (let i = 0; i < 3; i++) {
-          ctx.beginPath();
-          ctx.arc(0, 0, 10 + i * 8, hz.spin + i, hz.spin + i + 4.2);
-          ctx.stroke();
+
+        if (invuln === 0 && Math.hypot(hz.x - raftX, hz.y - raftY) < hz.r + 16) {
+          hull = Math.max(0, hull - (guided ? 15 : 22));
+          invuln = 35;
+          if (window.MAINE_SFX) window.MAINE_SFX.bad();
         }
+        if (hz.y > h + 30) hazards.splice(i, 1);
       }
-      ctx.restore();
-    }
 
-    function drawRaft() {
-      ctx.save();
-      ctx.translate(raft.x, raft.y);
-      ctx.rotate(raft.vx * 0.04);
-      if (invuln > 0 && Math.floor(invuln / 4) % 2 === 0) ctx.globalAlpha = 0.55;
-      ctx.fillStyle = "#8a5a32";
-      ctx.fillRect(-22, -34, 44, 68);
-      ctx.strokeStyle = "#f0d7a2";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(-22, -34, 44, 68);
-      ctx.strokeStyle = "#3a2616";
-      ctx.lineWidth = 2;
-      for (let y = -20; y <= 20; y += 10) {
-        ctx.beginPath();
-        ctx.moveTo(-16, y);
-        ctx.lineTo(16, y);
-        ctx.stroke();
+      if (invuln % 6 < 4) drawTimberRaft(raftX, raftY, tick);
+
+      if (tick % 10 === 0) onUpdate({ hull, progress: Math.min(100, Math.round(progress)) });
+      if (hull <= 0 || progress >= goal) {
+        stop();
+        return;
       }
-      ctx.fillStyle = "#c4a574";
-      ctx.fillRect(-6, -6, 12, 14);
-      ctx.restore();
+      rafId = requestAnimationFrame(loop);
     }
 
-    function draw() {
-      ctx.fillStyle = "#1c3c4c";
-      ctx.fillRect(0, 0, w, h);
-      if (ready(bg)) {
-        const scale = w / bg.naturalWidth;
-        const dh = bg.naturalHeight * scale;
-        let y = (scroll % dh) - dh;
-        while (y < h) {
-          ctx.drawImage(bg, 0, y, w, dh);
-          y += dh;
-        }
-      }
-      hazards.forEach(drawHazard);
-      drawRaft();
-      ctx.fillStyle = "rgba(12, 18, 22, 0.62)";
-      ctx.fillRect(10, 10, 180, 16);
-      ctx.fillStyle = "#f0c36a";
-      ctx.fillRect(10, 10, 180 * Math.min(1, distance / goal), 16);
-      ctx.strokeStyle = "#efe4c8";
-      ctx.strokeRect(10, 10, 180, 16);
-    }
-
-    function loop(now) {
-      if (!running) return;
-      const dt = Math.min(40, now - last);
-      last = now;
-      step(dt);
-      draw();
-      if (running) raf = requestAnimationFrame(loop);
-    }
-
-    function finish() {
+    function stop() {
       if (!running) return;
       running = false;
-      finished = true;
-      cancelAnimationFrame(raf);
-      window.removeEventListener("keydown", kd);
-      window.removeEventListener("keyup", ku);
-      if (opts.onDone) opts.onDone({ hits: hits, clean: hits === 0 });
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      canvas.removeEventListener("pointerdown", onPointer);
+      canvas.removeEventListener("pointerup", onPointerUp);
+      onDone({ survived: hull > 0, hull: hull, progress: Math.min(100, Math.round(progress)) });
     }
 
-    raf = requestAnimationFrame(loop);
-    return {
-      stop: finish,
-      debug: function () { return { hits: hits, distance: distance, running: running, x: raft.x }; }
-    };
+    rafId = requestAnimationFrame(loop);
+    return { stop, setSteer: function (d) { steer = d; } };
   }
 
-  return { createWalkHunt: createWalkHunt, createRapids: createRapids, img: img, ready: ready, drawCover: drawCover };
+  return {
+    createWalkHuntSession,
+    createRapidsSession
+  };
 })();

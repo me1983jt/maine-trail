@@ -1,11 +1,7 @@
-# AGENTS.md — Maine Trail Rules for Local AI (OpenCode)
+# AGENTS.md — The Long Road North: Maine Trail
 
-Follow these project rules whenever working in `me1983jt/maine-trail`:
-
-1. **HTML5 Offline Only**: Keep the game 100% self-contained vanilla HTML5/CSS/JS. No CDNs, no external fonts, no external scripts, no ads, no analytics, and no network calls. Opening `index.html` directly from disk (`file://`) must always work.
-2. **Landscape-Only Fullscreen**: Design every screen and modal to fill a landscape viewport (`100vw x 100dvh`, `viewport-fit=cover`) cleanly with no wasted letterbox bars and large touch-friendly buttons. Keep the Fullscreen API + `screen.orientation.lock('landscape')` toggle working.
-3. **Original Content Only**: All art, icons, text, names, landmarks, and audio must be 100% original. Never copy Oregon Trail names, text, music, or artwork.
-4. **No Pushing Without Approval**: Never run `git push` or publish releases without Justin's explicit OK.
-5. **Keep It Simple & Tested**: Before wrapping up changes, run a quick headless browser check to verify there are zero console or page errors.
-
-6. **Art style**: Keep scene art original, low-resolution 1992 VGA-style pixel art (about 320x200, limited palette), scaled up crisply. Do not add hi-res painted downloads. No text inside images.
+- **Repo**: `me1983jt/maine-trail` (local: `/workspace/maine-trail`)
+- **Stack**: 100% offline vanilla HTML5 / CSS3 / JS (`index.html`, `style.css`, `js/data.js`, `js/art.js`, `js/minigames.js`, `js/game.js`). Must open cleanly via `file://` with zero external requests.
+- **Layout**: Landscape-only fullscreen (`100vw x 100dvh`, `viewport-fit=cover`, touch-friendly controls).
+- **Art policy**: 100% original 1992 VGA low-res PNGs (~320x200 quantized) + Justin's original 32-bit RGBA PNG packs from `/workspace/frozen-wasteland-sync/assets/art-32bit/`. Never use anything decoded from Fallout 2 `.dat`/FRM files or `color.pal`.
+- **Verification**: Run `python3 /workspace/maine-trail-shots/test_v3.py` with Playwright + `/usr/bin/google-chrome` to verify 0 JS errors and full playthroughs across multiple start months.

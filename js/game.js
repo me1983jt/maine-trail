@@ -1,344 +1,294 @@
-/* North of Portland: Maine Trail — Core Game Engine */
+/* The Long Road North: Maine Trail (v3) — Full 2,000-Mile Deluxe Survival Engine */
 (function () {
   const DATA = window.MAINE_DATA;
   const ART = window.MAINE_ART;
-  const SAVE_KEY = "maine_trail_save_v1";
-  const HI_KEY = "maine_trail_highscore_v1";
+  const MINI = window.MAINE_MINI;
 
-  // Simple Web Audio SFX (100% offline, no external files)
-  let sfxEnabled = true;
+  const SAVE_KEY = "maine_trail_save_v3";
+  const SCORES_KEY = "maine_trail_scores_v3";
+  const TOMBS_KEY = "maine_trail_tombstones_v3";
+
+  let state = null;
+  let setupDraft = { step: 1, profId: "mechanic", names: DATA.DEFAULT_NAMES.slice(), month: 4 };
+  let soundOn = true;
   let audioCtx = null;
+  let tick = 0;
+  let travelTimer = null;
+  let activeMini = null;
+
+  const $ = function (id) { return document.getElementById(id); };
+
+  // --- Audio (WebAudio retro beeps, 100% offline) ---
   function getAudio() {
-    if (!sfxEnabled) return null;
-    try {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      return audioCtx;
-    } catch (_) {
-      return null;
+    if (!soundOn) return null;
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
     }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(function () {});
+    return audioCtx;
   }
   function beep(freq, dur, type, vol) {
-    const ctx = getAudio();
-    if (!ctx) return;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type || "triangle";
-    osc.frequency.setValueAtTime(freq, ctx.currentTime);
-    gain.gain.setValueAtTime(vol || 0.06, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + dur);
-  }
-  window.MAINE_SFX = {
-    click: function () { beep(420, 0.04, "triangle", 0.04); },
-    step: function () { beep(140, 0.05, "sawtooth", 0.025); },
-    shot: function () { beep(110, 0.14, "sawtooth", 0.09); },
-    alert: function () { beep(290, 0.12, "square", 0.05); },
-    win: function () { beep(520, 0.15, "triangle", 0.07); setTimeout(function () { beep(680, 0.22, "triangle", 0.07); }, 140); }
-  };
-
-  // Fullscreen + Landscape Lock helper
-  async function toggleFullscreen() {
     try {
-      if (!document.fullscreenElement) {
-        const el = document.documentElement;
-        if (el.requestFullscreen) await el.requestFullscreen();
-        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-        if (screen.orientation && screen.orientation.lock) {
-          try { await screen.orientation.lock("landscape"); } catch (_) {}
-        }
-      } else {
-        if (document.exitFullscreen) await document.exitFullscreen();
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-      }
+      const ac = getAudio();
+      if (!ac) return;
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = type || "square";
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(vol || 0.06, ac.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+      o.connect(g); g.connect(ac.destination);
+      o.start(); o.stop(ac.currentTime + dur);
     } catch (_) {}
   }
-
-  // App state
-  let state = null;
-  let setupStep = 1;
-  let setupDraft = {
-    professionId: "lobsterman",
-    names: DATA.DEFAULT_NAMES.slice(),
-    month: 3
+  window.MAINE_SFX = {
+    click: function () { beep(520, 0.05, "triangle", 0.05); },
+    good:  function () { beep(520, 0.08, "triangle", 0.07); setTimeout(function () { beep(740, 0.12, "triangle", 0.07); }, 80); },
+    bad:   function () { beep(210, 0.14, "sawtooth", 0.07); setTimeout(function () { beep(150, 0.18, "sawtooth", 0.07); }, 110); },
+    shot:  function () { beep(140, 0.09, "sawtooth", 0.09); }
   };
-  let infoMode = "landmark";
-  let infoPages = [];
-  let infoPageIdx = 0;
-  let travelTimer = null;
-  let animTick = 0;
-  let activeHunt = null;
-  let activeRapids = null;
 
-  // DOM helpers
-  const $ = function (id) { return document.getElementById(id); };
-  function showScreen(id) {
-    ["screen-title", "screen-setup", "screen-game"].forEach(function (sid) {
-      $(sid).classList.toggle("screen-active", sid === id);
+  // --- Helpers ---
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
-
-  function escapeHtml(s) {
-    return String(s)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+  function getLandmark(id) {
+    return DATA.LANDMARKS.find(function (l) { return l.id === id; }) || DATA.LANDMARKS[0];
   }
-
-  function formatDate(d) {
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    return months[d.month - 1] + " " + d.day + ", " + d.year;
-  }
-
-  function advanceDate(d, days) {
-    const dim = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    d.day += days;
-    while (d.day > dim[d.month - 1]) {
-      d.day -= dim[d.month - 1];
-      d.month += 1;
-      if (d.month > 12) {
-        d.month = 1;
-        d.year += 1;
-      }
-    }
-  }
-
   function getProfession(id) {
     return DATA.PROFESSIONS.find(function (p) { return p.id === id; }) || DATA.PROFESSIONS[0];
   }
-
   function getPace() {
-    return DATA.PACES.find(function (p) { return p.id === state.pace; }) || DATA.PACES[0];
+    return DATA.PACES.find(function (p) { return p.id === state.pace; }) || DATA.PACES[1];
   }
-
   function getRations() {
     return DATA.RATIONS.find(function (r) { return r.id === state.rations; }) || DATA.RATIONS[0];
   }
-
   function aliveCrew() {
-    return state.crew.filter(function (c) { return c.alive; });
+    return state ? state.party.filter(function (m) { return m.alive; }) : [];
   }
-
   function partyHealthLabel() {
     const alive = aliveCrew();
-    if (alive.length === 0) return "Dead (0/5)";
-    const avg = alive.reduce(function (s, c) { return s + c.hp; }, 0) / alive.length;
-    const label = avg >= 75 ? "Good" : avg >= 50 ? "Fair" : avg >= 28 ? "Poor" : "Critical";
-    return label + " (" + alive.length + "/" + state.crew.length + ")";
+    if (!alive.length) return "Lost (0/5)";
+    const avg = alive.reduce(function (s, m) { return s + m.hp; }, 0) / alive.length;
+    const lbl = avg >= 75 ? "Good" : (avg >= 50 ? "Fair" : (avg >= 28 ? "Poor" : "Critical"));
+    return lbl + " (" + alive.length + "/" + state.party.length + ")";
+  }
+  function formatDate(d) {
+    const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    return months[d.month - 1] + " " + d.day + ", " + d.year;
+  }
+  function advanceDate(d, days) {
+    const dim = [31,28,31,30,31,30,31,31,30,31,30,31];
+    let m = d.month, day = d.day + days, y = d.year;
+    while (day > dim[m - 1]) {
+      day -= dim[m - 1];
+      m += 1;
+      if (m > 12) { m = 1; y += 1; }
+    }
+    return { year: y, month: m, day: day };
+  }
+  function legDistance(fromLm, toLm) {
+    if (!fromLm || !toLm) return 50;
+    // Explicit fork distances so detours genuinely cost extra miles
+    const pair = fromLm.id + "->" + toLm.id;
+    const overrides = {
+      "savannah->charleston": 110, "charleston->richmond": 320,
+      "savannah->peedee": 85,      "peedee->richmond": 325,
+      "philly->nyc": 95,           "nyc->newhaven": 80,
+      "philly->newburgh": 140,     "newburgh->newhaven": 80,
+      "portland->augusta": 60,     "augusta->bangor": 80,
+      "portland->rockland": 85,    "rockland->bangor": 90
+    };
+    if (overrides[pair]) return overrides[pair];
+    return Math.max(35, Math.abs(toLm.mile - fromLm.mile));
   }
 
+  // --- Storage: Save, Top Ten High Scores, Persistent Tombstones ---
   function saveGame() {
-    if (!state || state.finished) return;
-    try {
-      const toSave = Object.assign({}, state, { traveling: false });
-      localStorage.setItem(SAVE_KEY, JSON.stringify(toSave));
-    } catch (_) {}
+    if (!state || state.ended) return;
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (_) {}
   }
-
   function loadSave() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return null;
-      return JSON.parse(raw);
-    } catch (_) {
-      return null;
-    }
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) { return null; }
   }
-
   function clearSave() {
     try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
   }
-
-  function getHighScore() {
-    try { return parseInt(localStorage.getItem(HI_KEY) || "0", 10) || 0; } catch (_) { return 0; }
-  }
-
-  function setHighScore(score) {
+  function getHighScores() {
     try {
-      if (score > getHighScore()) localStorage.setItem(HI_KEY, String(score));
+      const raw = localStorage.getItem(SCORES_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (Array.isArray(parsed) && parsed.length) return parsed;
     } catch (_) {}
+    return DATA.DEFAULT_HIGH_SCORES.slice();
+  }
+  function recordHighScore(entry) {
+    const list = getHighScores();
+    list.push(entry);
+    list.sort(function (a, b) { return b.score - a.score; });
+    const top10 = list.slice(0, 10);
+    try { localStorage.setItem(SCORES_KEY, JSON.stringify(top10)); } catch (_) {}
+    return top10;
+  }
+  function getTombstones() {
+    try {
+      const raw = localStorage.getItem(TOMBS_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) { return []; }
+  }
+  function saveTombstone(tomb) {
+    const list = getTombstones();
+    list.push(tomb);
+    const trimmed = list.slice(-25);
+    try { localStorage.setItem(TOMBS_KEY, JSON.stringify(trimmed)); } catch (_) {}
   }
 
-  function addLog(text, kind) {
-    state.log.unshift({ date: formatDate(state.date), text: text, kind: kind || "" });
-    if (state.log.length > 60) state.log.pop();
-    renderLog();
-  }
+  // --- Weather (Latitude + Month aware: warm FL -> cold/snowy ME) ---
+  function rollWeather(month, lat) {
+    // Base temperature by latitude (25.8 FL -> 47.25 ME) and month
+    const monthCurve = [0, -18, -14, -6, 2, 10, 16, 20, 18, 11, 2, -9, -16];
+    const latDrop = (lat - 26) * 1.45;
+    let baseTemp = Math.round(74 - latDrop + (monthCurve[month] || 0) + (Math.random() * 10 - 5));
 
-  function renderLog() {
-    const el = $("travel-log");
-    if (!el || !state) return;
-    el.innerHTML = state.log.map(function (entry) {
-      return '<div class="log-entry ' + entry.kind + '"><strong>' + escapeHtml(entry.date) + ':</strong> ' + escapeHtml(entry.text) + '</div>';
-    }).join("");
-  }
-
-  function rollWeather(month, miles) {
-    const northFactor = miles / DATA.TOTAL_MILES;
-    let baseTemp = 26;
-    let weights = [
-      { id: "clear", w: 30 },
-      { id: "overcast", w: 28 },
-      { id: "snow", w: 22 },
-      { id: "blizzard", w: 12 },
-      { id: "toxic", w: 8 }
-    ];
-    if (month === 3 || month <= 2 || month >= 11) {
-      baseTemp = 16 - Math.round(northFactor * 14);
-    } else if (month === 4) {
-      baseTemp = 34 - Math.round(northFactor * 10);
-      weights = [
-        { id: "clear", w: 22 },
-        { id: "overcast", w: 24 },
-        { id: "mud", w: 34 },
-        { id: "snow", w: 12 },
-        { id: "toxic", w: 8 }
-      ];
-    } else if (month === 5 || month === 6) {
-      baseTemp = 54 - Math.round(northFactor * 8);
-      weights = [
-        { id: "clear", w: 32 },
-        { id: "overcast", w: 22 },
-        { id: "mud", w: 14 },
-        { id: "blackflies", w: 26 },
-        { id: "toxic", w: 6 }
-      ];
-    } else if (month === 9) {
-      baseTemp = 44 - Math.round(northFactor * 10);
-      weights = [
-        { id: "clear", w: 40 },
-        { id: "overcast", w: 26 },
-        { id: "snow", w: 14 },
-        { id: "mud", w: 12 },
-        { id: "toxic", w: 8 }
-      ];
+    const r = Math.random();
+    let id = "cool_clear";
+    if (baseTemp >= 66) {
+      id = r < 0.45 ? "warm_clear" : (r < 0.80 ? "humid_haze" : "squall");
+    } else if (baseTemp >= 44) {
+      id = r < 0.55 ? "cool_clear" : (r < 0.85 ? "cold_rain" : "humid_haze");
+    } else if (baseTemp >= 28) {
+      id = r < 0.45 ? "frost" : (r < 0.78 ? "snow" : "cold_rain");
     } else {
-      baseTemp = 28 - Math.round(northFactor * 12);
-      weights = [
-        { id: "clear", w: 25 },
-        { id: "overcast", w: 25 },
-        { id: "snow", w: 26 },
-        { id: "blizzard", w: 16 },
-        { id: "toxic", w: 8 }
-      ];
+      id = r < 0.35 ? "frost" : (r < 0.76 ? "snow" : "blizzard");
     }
-    const total = weights.reduce(function (s, x) { return s + x.w; }, 0);
-    let r = Math.random() * total;
-    let chosenId = "clear";
-    for (let i = 0; i < weights.length; i++) {
-      r -= weights[i].w;
-      if (r <= 0) { chosenId = weights[i].id; break; }
-    }
-    const wObj = DATA.WEATHER_TYPES.find(function (w) { return w.id === chosenId; }) || DATA.WEATHER_TYPES[0];
-    const temp = baseTemp + wObj.coldMod + Math.floor(Math.random() * 11) - 5;
-    return { weather: wObj, temp: temp };
+    const wt = DATA.WEATHER_TYPES[id];
+    return { id: id, temp: baseTemp + wt.tempOffset };
   }
 
-  // Modal helpers
+  // --- Screen & Modal Management ---
+  function showScreen(id) {
+    ["screen-title", "screen-setup", "screen-game"].forEach(function (sid) {
+      const el = $(sid);
+      if (el) el.classList.toggle("screen-active", sid === id);
+    });
+  }
   function openModal(title, bodyHtml, actions, allowClose) {
-    pauseTravel();
     $("modal-title").textContent = title;
     $("modal-body").innerHTML = bodyHtml;
     const actEl = $("modal-actions");
     actEl.innerHTML = "";
     (actions || []).forEach(function (a) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "btn " + (a.cls || "btn-steel");
-      btn.textContent = a.label;
-      if (a.disabled) btn.disabled = true;
-      btn.addEventListener("click", function () {
-        window.MAINE_SFX.click();
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn " + (a.cls || "btn-olive");
+      b.textContent = a.label;
+      if (a.disabled) b.disabled = true;
+      b.addEventListener("click", function () {
+        if (window.MAINE_SFX) window.MAINE_SFX.click();
         if (a.onClick) a.onClick();
       });
-      actEl.appendChild(btn);
+      actEl.appendChild(b);
     });
-    const closeBtn = $("btn-modal-close");
-    closeBtn.classList.toggle("hidden", !allowClose);
+    $("btn-modal-close").classList.toggle("hidden", !allowClose);
     $("modal-backdrop").classList.remove("hidden");
   }
-
   function closeModal() {
-    if (activeHunt) {
-      activeHunt.stop();
-      activeHunt = null;
-    }
-    if (activeRapids) {
-      activeRapids.stop();
-      activeRapids = null;
+    if (activeMini && activeMini.stop) {
+      const m = activeMini; activeMini = null; m.stop();
     }
     $("modal-backdrop").classList.add("hidden");
-    updateHud();
+    $("modal-body").innerHTML = "";
+    $("modal-actions").innerHTML = "";
   }
 
-  // Setup Wizard
+  // --- Log ---
+  function addLog(text, kind) {
+    if (!state) return;
+    state.log.unshift({ date: formatDate(state.date), text: text, kind: kind || "" });
+    if (state.log.length > 45) state.log.length = 45;
+    renderLog();
+  }
+  function renderLog() {
+    const el = $("travel-log");
+    if (!el || !state) return;
+    el.innerHTML = state.log.slice(0, 14).map(function (e) {
+      return '<div class="log-entry ' + e.kind + '"><strong>' + escapeHtml(e.date) + ':</strong> ' + escapeHtml(e.text) + '</div>';
+    }).join("");
+  }
+
+  // --- Title Top Ten & Field Guide ---
+  function openTopTenModal(highlightName) {
+    const rows = getHighScores().map(function (s, i) {
+      const isMe = highlightName && s.name === highlightName;
+      return '<tr class="' + (isMe ? 'me' : '') + '"><td>#' + (i + 1) + '</td><td>' + escapeHtml(s.name) +
+        '</td><td>' + s.score + '</td><td>' + (s.survivors || 0) + '/5</td><td>' + escapeHtml(s.date || "") + '</td></tr>';
+    }).join("");
+    openModal(
+      "TOP TEN CARAVAN SCORES",
+      '<p>Highest-scoring caravans to reach Fort Kent Safe Haven across the 2,000-mile East Coast route.</p>' +
+      '<table class="score-table"><thead><tr><th>Rank</th><th>Leader</th><th>Score</th><th>Crew</th><th>Arrival</th></tr></thead><tbody>' + rows + '</tbody></table>',
+      [{ label: "Close", cls: "btn-amber", onClick: closeModal }],
+      true
+    );
+  }
+  function openGuideModal() {
+    const html = DATA.GUIDE_PAGES.map(function (p) {
+      return '<h3>' + escapeHtml(p.title) + '</h3><p>' + escapeHtml(p.body) + '</p>';
+    }).join("");
+    openModal("CARAVAN FIELD GUIDE", html, [{ label: "Got It", cls: "btn-amber", onClick: closeModal }], true);
+  }
+
+  // --- Setup Wizard ---
   function renderSetup() {
     const body = $("setup-body");
-    $("setup-step-label").textContent = "Step " + setupStep + " of 3";
-    $("btn-setup-next").textContent = setupStep === 3 ? "Head to Casco Outpost →" : "Next →";
+    $("setup-step-label").textContent = "Step " + setupDraft.step + " of 3";
+    $("btn-setup-next").textContent = setupDraft.step < 3 ? "Next →" : "Outfit Caravan →";
 
-    if (setupStep === 1) {
-      body.innerHTML =
-        '<h2 style="margin:0 0 4px;">Choose Your Background</h2>' +
-        '<p style="margin:0 0 8px;color:#463a2b;">Your pre-collapse trade sets your starting Chips, trail perk, and final score multiplier.</p>' +
-        '<div class="choice-grid">' +
-        DATA.PROFESSIONS.map(function (p) {
-          const sel = setupDraft.professionId === p.id ? " selected" : "";
+    if (setupDraft.step === 1) {
+      body.innerHTML = '<h2>1. Choose Your Caravan Leader</h2><p>Your trade determines your starting Chips in Miami, your survival perk, and your final Top Ten score multiplier.</p>' +
+        '<div class="choice-grid">' + DATA.PROFESSIONS.map(function (p) {
+          const sel = p.id === setupDraft.profId ? " selected" : "";
           return '<button type="button" class="choice-card' + sel + '" data-prof="' + p.id + '">' +
-            '<h3><span>' + escapeHtml(p.name) + '</span><span>' + p.chips + ' ' + DATA.CURRENCY + ' (' + p.multiplier.toFixed(1) + 'x)</span></h3>' +
-            '<p><strong>' + escapeHtml(p.perk) + '</strong></p>' +
-            '<p style="margin-top:4px;">' + escapeHtml(p.desc) + '</p>' +
-            '</button>';
-        }).join("") +
-        '</div>';
+            '<strong>' + escapeHtml(p.name) + '</strong>' +
+            '<span class="tag">' + p.chips + ' Chips &bull; ' + p.scoreMult.toFixed(1) + 'x Score</span>' +
+            '<small>' + escapeHtml(p.perk) + '</small></button>';
+        }).join("") + '</div>';
       body.querySelectorAll("[data-prof]").forEach(function (btn) {
         btn.addEventListener("click", function () {
-          window.MAINE_SFX.click();
-          setupDraft.professionId = btn.getAttribute("data-prof");
+          setupDraft.profId = btn.getAttribute("data-prof");
           renderSetup();
         });
       });
-    } else if (setupStep === 2) {
-      body.innerHTML =
-        '<h2 style="margin:0 0 4px;">Name Your Caravan Crew (5 Survivors)</h2>' +
-        '<p style="margin:0 0 8px;color:#463a2b;">Keep the defaults or enter your own crew names before rolling north from Portland.</p>' +
-        '<div class="party-grid">' +
-        setupDraft.names.map(function (nm, i) {
-          return '<div class="party-field">' +
-            '<label for="crew-name-' + i + '">' + (i === 0 ? "Caravan Leader" : "Crew Member " + (i + 1)) + '</label>' +
-            '<input id="crew-name-' + i + '" type="text" maxlength="18" value="' + escapeHtml(nm) + '" />' +
-            '</div>';
-        }).join("") +
-        '</div>';
-      setupDraft.names.forEach(function (_, i) {
-        const inp = $("crew-name-" + i);
-        if (inp) {
-          inp.addEventListener("input", function () {
-            setupDraft.names[i] = inp.value;
-          });
-        }
+    } else if (setupDraft.step === 2) {
+      body.innerHTML = '<h2>2. Name Your Five-Person Crew</h2><p>Everyone rides in the Iron Sled plow rig. Keep them fed, warm, and healthy across 2,000 miles.</p>' +
+        '<div class="name-grid">' + setupDraft.names.map(function (n, idx) {
+          return '<div class="name-field"><label>' + (idx === 0 ? "Leader" : "Crew #" + (idx + 1)) + '</label>' +
+            '<input type="text" maxlength="16" data-nidx="' + idx + '" value="' + escapeHtml(n) + '" /></div>';
+        }).join("") + '</div>';
+      body.querySelectorAll("[data-nidx]").forEach(function (inp) {
+        inp.addEventListener("input", function () {
+          setupDraft.names[Number(inp.getAttribute("data-nidx"))] = inp.value;
+        });
       });
     } else {
-      body.innerHTML =
-        '<h2 style="margin:0 0 4px;">Choose Departure Month</h2>' +
-        '<p style="margin:0 0 8px;color:#463a2b;">Maine seasons decide river ice thickness, blizzards, mud season, and blackflies.</p>' +
-        '<div class="choice-grid">' +
-        DATA.START_MONTHS.map(function (m) {
-          const sel = setupDraft.month === m.id ? " selected" : "";
-          return '<button type="button" class="choice-card' + sel + '" data-month="' + m.id + '">' +
-            '<h3><span>' + escapeHtml(m.label) + '</span></h3>' +
-            '<p>' + escapeHtml(m.desc) + '</p>' +
-            '</button>';
-        }).join("") +
-        '</div>';
-      body.querySelectorAll("[data-month]").forEach(function (btn) {
+      body.innerHTML = '<h2>3. Choose Departure Month from Miami</h2><p>The 2,000-mile run takes about 4 to 4.5 months. Leave early enough to beat northern Maine blizzards.</p>' +
+        '<div class="choice-grid choice-grid-5">' + DATA.START_MONTHS.map(function (m) {
+          const sel = m.id === setupDraft.month ? " selected" : "";
+          return '<button type="button" class="choice-card' + sel + '" data-mo="' + m.id + '">' +
+            '<strong>' + escapeHtml(m.name) + '</strong>' +
+            '<small>' + escapeHtml(m.note) + '</small></button>';
+        }).join("") + '</div>';
+      body.querySelectorAll("[data-mo]").forEach(function (btn) {
         btn.addEventListener("click", function () {
-          window.MAINE_SFX.click();
-          setupDraft.month = parseInt(btn.getAttribute("data-month"), 10);
+          setupDraft.month = Number(btn.getAttribute("data-mo"));
           renderSetup();
         });
       });
@@ -346,56 +296,53 @@
   }
 
   function startNewRun() {
-    const prof = getProfession(setupDraft.professionId);
-    const names = setupDraft.names.map(function (n, idx) {
-      const cleaned = (n || "").trim();
-      return cleaned || DATA.DEFAULT_NAMES[idx];
-    });
-    const w = rollWeather(setupDraft.month, 0);
+    const prof = getProfession(setupDraft.profId);
+    const startLm = getLandmark("miami");
+    const nextLm = getLandmark(startLm.nextId);
+    const w0 = rollWeather(setupDraft.month, startLm.lat);
     state = {
       professionId: prof.id,
       chips: prof.chips,
       date: { year: 2049, month: setupDraft.month, day: 1 },
-      daysElapsed: 0,
+      days: 0,
       miles: 0,
-      landmarkIndex: 0,
+      currentLandmarkId: startLm.id,
+      nextLandmarkId: nextLm.id,
+      legTotalMiles: legDistance(startLm, nextLm),
+      legTraveled: 0,
+      currentLat: startLm.lat,
       atLandmark: true,
-      crossedRivers: {},
+      traveling: false,
+      ended: false,
+      visitedIds: [startLm.id],
+      seenTombs: [],
+      nearbyTombstone: null,
       pace: "steady",
       rations: "filling",
-      fuel: 0,
-      food: 0,
-      gear: 0,
-      ammo: 0,
-      parts: 0,
-      meds: 0,
+      weather: w0.id,
+      temp: w0.temp,
       rigHp: 100,
-      weather: w.weather,
-      temp: w.temp,
-      crew: names.map(function (n) { return { name: n, hp: 100, alive: true, illness: null }; }),
-      tombstones: [],
-      log: [],
-      traveling: false,
-      visualScroll: 0,
-      finished: false,
-      finaleDone: false,
-      rapidsBonus: 0,
-      rapidsHits: 0
+      supplies: { food: 0, fuel: 0, ammo: 0, coats: 0, medkits: 0, tires: 0, axles: 0, belts: 0 },
+      party: setupDraft.names.map(function (nm, i) {
+        return { name: (nm || DATA.DEFAULT_NAMES[i]).trim() || DATA.DEFAULT_NAMES[i], hp: 100, alive: true, illness: null };
+      }),
+      infoMode: "journal",
+      guidePage: 0,
+      talkIdx: 0,
+      log: []
     };
-    addLog("Assembled the Iron Sled in the Portland Ruins. Stock up at Casco Outpost before rolling north.", "good");
+    addLog("Caravan formed at Miami Ruins (Mile 0). Destination: Fort Kent Safe Haven (2,000 mi).", "good");
     showScreen("screen-game");
-    setInfoMode("landmark");
+    setInfoMode("journal");
     updateHud();
-    saveGame();
-    openStoreModal(DATA.LANDMARKS[0], true);
+    openStoreModal(startLm, true);
   }
 
-  // Center info panel rendering with Prev/Next pagination
+  // --- Info Panel (Journal / Guide / Status / Rations / Pace / Talk) ---
   function setInfoMode(mode) {
-    infoMode = mode;
-    infoPageIdx = 0;
+    state.infoMode = mode;
     document.querySelectorAll(".hud-icon-btn").forEach(function (b) {
-      b.classList.toggle("active-btn", b.getAttribute("data-action") === mode);
+      b.classList.toggle("active", b.getAttribute("data-action") === mode);
     });
     renderInfoPanel();
   }
@@ -404,230 +351,206 @@
     if (!state) return;
     const titleEl = $("info-title");
     const bodyEl = $("info-body");
-    const pagerEl = $("info-pager");
-    infoPages = [];
+    const pager = $("info-pager");
+    pager.classList.add("hidden");
+    const curLm = getLandmark(state.currentLandmarkId);
+    const nextLm = state.nextLandmarkId ? getLandmark(state.nextLandmarkId) : null;
 
-    const lm = DATA.LANDMARKS[state.landmarkIndex] || DATA.LANDMARKS[DATA.LANDMARKS.length - 1];
-
-    if (infoMode === "landmark") {
-      titleEl.textContent = state.atLandmark ? lm.name.toUpperCase() : "NORTHBOUND ON I-95";
-      if (state.atLandmark) {
-        infoPages.push(
-          '<img class="landmark-art" src="assets/lm-' + lm.id + '.png" alt="" />' +
-          '<p><strong>' + escapeHtml(lm.name) + '</strong> (Mile ' + lm.mile + ')</p>' +
-          '<p>' + escapeHtml(lm.blurb) + '</p>' +
-          (lm.type === "outpost" ? '<p><em>Trading Post available — tap <strong>Buy/Trade</strong> to stock up.</em></p>' : '') +
-          (lm.type === "river" && !state.crossedRivers[lm.id] ? '<p><em>Iced river ahead — tap <strong>Continue</strong> to inspect the crossing.</em></p>' : '')
-        );
-      } else {
-        infoPages.push(
-          '<p>Rolling north toward <strong>' + escapeHtml(lm.name) + '</strong> (' + Math.max(0, Math.round(lm.mile - state.miles)) + ' miles ahead).</p>' +
-          '<p>Rig Condition: <strong>' + state.rigHp + '%</strong> &bull; Spare Parts: <strong>' + state.parts + '</strong> &bull; Med Kits: <strong>' + state.meds + '</strong> &bull; Ammo: <strong>' + state.ammo + '</strong></p>' +
-          '<p>Use the side buttons to check the Map, adjust Pace/Rations, Hunt, Rest, or treat sick crew.</p>'
-        );
-      }
-    } else if (infoMode === "guide") {
-      titleEl.textContent = "SURVIVAL FIELD GUIDE";
-      infoPages = DATA.GUIDE_PAGES.map(function (gp) {
-        return '<p><strong>' + escapeHtml(gp.title) + '</strong></p><p>' + escapeHtml(gp.body) + '</p>';
-      });
-    } else if (infoMode === "map") {
-      titleEl.textContent = "CORRIDOR MAP (PORTLAND → FORT KENT)";
-      const stopsHtml = DATA.LANDMARKS.map(function (stop, idx) {
-        const cls = idx < state.landmarkIndex ? "done" : (idx === state.landmarkIndex ? "current" : "");
-        const tag = stop.type === "outpost" ? "Outpost" : stop.type === "river" ? "River" : stop.type === "goal" ? "Goal" : "Ruins";
-        return '<div class="map-stop ' + cls + '"><span>' + escapeHtml(stop.name) + ' (' + tag + ')</span><span>Mi ' + stop.mile + '</span></div>';
-      });
-      infoPages.push('<div class="map-route">' + stopsHtml.slice(0, 6).join("") + '</div>');
-      infoPages.push('<div class="map-route">' + stopsHtml.slice(6).join("") + '</div>');
-    } else if (infoMode === "status") {
-      titleEl.textContent = "CREW & RIG STATUS";
-      const crewHtml = state.crew.map(function (c) {
-        const cls = !c.alive ? "hp-dead" : c.hp >= 75 ? "hp-good" : c.hp >= 45 ? "hp-fair" : "hp-poor";
-        const statusTxt = !c.alive ? "Deceased" : (c.illness ? c.illness.name + " (" + c.hp + "%)" : c.hp + "%");
-        return '<div class="crew-row"><span><strong>' + escapeHtml(c.name) + '</strong></span><span class="badge-hp ' + cls + '">' + escapeHtml(statusTxt) + '</span></div>';
-      }).join("");
-      infoPages.push(crewHtml);
-      infoPages.push(
-        '<p><strong>Iron Sled Rig:</strong> ' + state.rigHp + '% integrity</p>' +
-        '<p><strong>Diesel Fuel:</strong> ' + Math.round(state.fuel) + ' gal &bull; <strong>Food:</strong> ' + Math.round(state.food) + ' lb</p>' +
-        '<p><strong>Winter Gear:</strong> ' + state.gear + ' sets &bull; <strong>Rifle Ammo:</strong> ' + state.ammo + ' shells</p>' +
-        '<p><strong>Spare Parts:</strong> ' + state.parts + ' kits &bull; <strong>Med Kits:</strong> ' + state.meds + ' kits</p>' +
-        '<p><strong>Profession:</strong> ' + escapeHtml(getProfession(state.professionId).name) + '</p>'
-      );
-    } else if (infoMode === "talk") {
-      titleEl.textContent = "LOCAL SETTLERS";
-      const stopLm = state.atLandmark ? lm : DATA.LANDMARKS[Math.max(0, state.landmarkIndex - 1)];
-      if (stopLm && stopLm.settlers && stopLm.settlers.length > 0) {
-        infoPages = stopLm.settlers.map(function (s) {
-          return '<p><strong>' + escapeHtml(s.name) + '</strong> at ' + escapeHtml(stopLm.shortName) + ':</p><p>"' + escapeHtml(s.text) + '"</p>';
-        });
-      } else {
-        infoPages.push('<p>No settlers nearby on this stretch of I-95. Only wind through the spruce trees.</p>');
-      }
-    } else if (infoMode === "pace") {
-      titleEl.textContent = "SET TRAVEL PACE";
-      infoPages.push(
-        '<div class="mini-grid">' +
-        DATA.PACES.map(function (p) {
-          const act = state.pace === p.id ? "btn-amber" : "btn-journal";
-          return '<button type="button" class="btn ' + act + ' btn-sm" data-set-pace="' + p.id + '">' + escapeHtml(p.name) + '</button>';
-        }).join("") +
-        '</div><p style="margin-top:8px;"><strong>' + escapeHtml(getPace().name) + ':</strong> ' + escapeHtml(getPace().desc) + '</p>'
-      );
-    } else if (infoMode === "rations") {
-      titleEl.textContent = "SET DAILY RATIONS";
-      infoPages.push(
-        '<div class="mini-grid">' +
-        DATA.RATIONS.map(function (r) {
-          const act = state.rations === r.id ? "btn-amber" : "btn-journal";
-          return '<button type="button" class="btn ' + act + ' btn-sm" data-set-rat="' + r.id + '">' + escapeHtml(r.name) + '</button>';
-        }).join("") +
-        '</div><p style="margin-top:8px;"><strong>' + escapeHtml(getRations().name) + ':</strong> ' + escapeHtml(getRations().desc) + '</p>'
-      );
+    if (state.infoMode === "guide") {
+      const p = DATA.GUIDE_PAGES[state.guidePage] || DATA.GUIDE_PAGES[0];
+      titleEl.textContent = "FIELD GUIDE";
+      pager.classList.remove("hidden");
+      $("info-page-num").textContent = (state.guidePage + 1) + "/" + DATA.GUIDE_PAGES.length;
+      bodyEl.innerHTML = "<h3>" + escapeHtml(p.title) + "</h3><p>" + escapeHtml(p.body) + "</p>";
+      return;
     }
 
-    if (infoPageIdx >= infoPages.length) infoPageIdx = 0;
-    bodyEl.innerHTML = infoPages[infoPageIdx] || "";
-    pagerEl.classList.toggle("hidden", infoPages.length <= 1);
-    $("info-page-num").textContent = (infoPageIdx + 1) + "/" + Math.max(1, infoPages.length);
+    if (state.infoMode === "status") {
+      titleEl.textContent = "CREW & RIG STATUS";
+      const crewHtml = state.party.map(function (m) {
+        const cls = !m.alive ? "badge-bad" : (m.hp >= 70 ? "badge-good" : (m.hp >= 40 ? "badge-warn" : "badge-bad"));
+        const st = !m.alive ? "DECEASED" : (m.illness ? m.illness + " (" + m.hp + "%)" : "Healthy (" + m.hp + "%)");
+        return '<div class="crew-row"><span>' + escapeHtml(m.name) + '</span><span class="' + cls + '">' + escapeHtml(st) + '</span></div>';
+      }).join("");
+      const s = state.supplies;
+      bodyEl.innerHTML = crewHtml +
+        '<p style="margin-top:6px;font-family:sans-serif;font-size:11.5px;">' +
+        '<strong>Rig:</strong> ' + state.rigHp + '% &bull; <strong>Ammo:</strong> ' + s.ammo +
+        ' &bull; <strong>Coats:</strong> ' + s.coats + ' &bull; <strong>Medkits:</strong> ' + s.medkits +
+        '<br><strong>Parts:</strong> ' + s.tires + ' Tires, ' + s.axles + ' Axles, ' + s.belts + ' Belts</p>';
+      return;
+    }
 
-    bodyEl.querySelectorAll("[data-set-pace]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        window.MAINE_SFX.click();
-        state.pace = btn.getAttribute("data-set-pace");
-        addLog("Pace set to " + getPace().name + ".");
-        renderInfoPanel();
-        updateHud();
-        saveGame();
+    if (state.infoMode === "rations") {
+      titleEl.textContent = "FOOD RATIONS";
+      bodyEl.innerHTML = "<p>Choose daily food allowance per crew member:</p><div class='inline-pills'>" +
+        DATA.RATIONS.map(function (r) {
+          const act = r.id === state.rations ? "btn-amber" : "btn-journal";
+          return '<button type="button" class="btn btn-sm ' + act + '" data-set-rat="' + r.id + '">' + r.name + '</button>';
+        }).join("") + "</div><p style='margin-top:6px;'>" + escapeHtml(getRations().desc) + "</p>";
+      bodyEl.querySelectorAll("[data-set-rat]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          state.rations = b.getAttribute("data-set-rat");
+          updateHud(); renderInfoPanel(); saveGame();
+        });
       });
-    });
-    bodyEl.querySelectorAll("[data-set-rat]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        window.MAINE_SFX.click();
-        state.rations = btn.getAttribute("data-set-rat");
-        addLog("Rations set to " + getRations().name + ".");
-        renderInfoPanel();
-        updateHud();
-        saveGame();
+      return;
+    }
+
+    if (state.infoMode === "pace") {
+      titleEl.textContent = "TRAVEL PACE";
+      bodyEl.innerHTML = "<p>Choose how hard to push the Iron Sled each day:</p><div class='inline-pills'>" +
+        DATA.PACES.map(function (p) {
+          const act = p.id === state.pace ? "btn-amber" : "btn-journal";
+          return '<button type="button" class="btn btn-sm ' + act + '" data-set-pace="' + p.id + '">' + p.name + '</button>';
+        }).join("") + "</div><p style='margin-top:6px;'>" + escapeHtml(getPace().desc) + "</p>";
+      bodyEl.querySelectorAll("[data-set-pace]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          state.pace = b.getAttribute("data-set-pace");
+          updateHud(); renderInfoPanel(); saveGame();
+        });
       });
-    });
+      return;
+    }
+
+    if (state.infoMode === "talk") {
+      titleEl.textContent = "TALK TO LOCALS";
+      const list = curLm.talk || [];
+      if (!list.length) {
+        bodyEl.innerHTML = "<p>No travelers around to talk to right now.</p>";
+        return;
+      }
+      const spk = list[state.talkIdx % list.length];
+      bodyEl.innerHTML = '<p><strong>' + escapeHtml(spk.name) + '</strong> <em>(' + escapeHtml(spk.role) + ')</em>:</p>' +
+        '<p>&ldquo;' + escapeHtml(spk.lines) + '&rdquo;</p>' +
+        (list.length > 1 ? '<button type="button" class="btn btn-journal btn-xs" id="btn-next-talk">Talk to Someone Else &rarr;</button>' : '');
+      const nxt = $("btn-next-talk");
+      if (nxt) nxt.addEventListener("click", function () {
+        state.talkIdx = (state.talkIdx + 1) % list.length;
+        renderInfoPanel();
+      });
+      return;
+    }
+
+    // Default: Field Journal
+    titleEl.textContent = state.atLandmark ? curLm.name.toUpperCase() : "ON THE HIGHWAY";
+    if (state.atLandmark) {
+      bodyEl.innerHTML = "<p>" + escapeHtml(curLm.desc) + "</p>" +
+        "<p style='font-family:sans-serif;font-size:11.5px;color:#574634;'>" +
+        (curLm.store ? "Outpost store open (tap Buy/Trade). " : "") +
+        (curLm.fork ? "Route Fork ahead — press Continue to choose your branch!" : (nextLm ? "Next stop: " + nextLm.name + " (" + state.legTotalMiles + " mi)." : "Safe Haven reached!")) +
+        "</p>";
+    } else {
+      const rem = Math.max(0, Math.round(state.legTotalMiles - state.legTraveled));
+      bodyEl.innerHTML = "<p>Rolling north toward <strong>" + escapeHtml(nextLm ? nextLm.name : "Fort Kent") + "</strong> (" + rem + " mi to go).</p>" +
+        "<p style='font-family:sans-serif;font-size:11.5px;color:#574634;'>Regional Fuel Salvage: <strong>" + curLm.salvage + "</strong>. " +
+        escapeHtml(DATA.SALVAGE_RATES[curLm.salvage].desc) + "</p>";
+    }
   }
 
+  // --- HUD Update ---
   function updateHud() {
     if (!state) return;
-    const lm = DATA.LANDMARKS[state.landmarkIndex] || DATA.LANDMARKS[DATA.LANDMARKS.length - 1];
-    $("hud-location-name").textContent = state.atLandmark ? lm.name : "En Route → " + lm.shortName;
-    $("hud-chips").textContent = state.chips + " " + DATA.CURRENCY;
+    const curLm = getLandmark(state.currentLandmarkId);
+    const nextLm = state.nextLandmarkId ? getLandmark(state.nextLandmarkId) : null;
+    const wt = DATA.WEATHER_TYPES[state.weather] || DATA.WEATHER_TYPES.cool_clear;
+
+    $("hud-location-name").textContent = state.atLandmark ? curLm.name : ("North of " + curLm.shortName);
+    $("hud-chips").textContent = Math.round(state.chips) + " " + DATA.CURRENCY;
+    $("hud-salvage").textContent = "Salvage: " + curLm.salvage;
 
     $("st-date").textContent = formatDate(state.date);
-    $("st-weather").textContent = state.weather.name;
-    $("st-temp").textContent = state.temp + "°F";
+    $("st-weather").textContent = wt.name;
+    $("st-temp").textContent = Math.round(state.temp) + "°F";
 
-    const nextStop = state.atLandmark && state.landmarkIndex < DATA.LANDMARKS.length - 1
-      ? DATA.LANDMARKS[state.landmarkIndex + 1]
-      : lm;
-    const distToGo = Math.max(0, Math.round(nextStop.mile - state.miles));
-    $("st-next-name").textContent = nextStop.shortName;
-    $("st-to-go").textContent = distToGo + " mi";
+    $("st-next-name").textContent = nextLm ? nextLm.shortName : "Fort Kent";
+    const toGo = Math.max(0, Math.round(state.legTotalMiles - state.legTraveled));
+    $("st-to-go").textContent = state.atLandmark && !nextLm ? "0 mi" : (toGo + " mi");
     $("st-traveled").textContent = Math.round(state.miles) + " mi";
 
     $("st-pace-rat").textContent = getPace().short + " / " + getRations().short;
-    $("st-food-fuel").textContent = Math.round(state.food) + " lb / " + Math.round(state.fuel) + " g";
+    $("st-food-fuel").textContent = Math.round(state.supplies.food) + " lb / " + Math.round(state.supplies.fuel) + " g";
     $("st-health").textContent = partyHealthLabel();
 
-    const contBtn = $("btn-continue");
-    contBtn.textContent = state.traveling ? "Pause" : (state.atLandmark ? "Roll North" : "Continue");
+    const cBtn = $("btn-continue");
+    cBtn.textContent = state.traveling ? "Pause" : (state.atLandmark ? (curLm.fork ? "Choose Fork" : "Roll North") : "Continue");
 
     const banner = $("scene-banner");
-    if (state.atLandmark) {
-      banner.textContent = "Stopped at " + lm.name + " (Mile " + lm.mile + ")";
+    if (state.supplies.fuel <= 0 && !state.atLandmark) {
+      banner.textContent = "OUT OF DIESEL! Tap Scavenge Fuel or Buy/Trade to keep rolling.";
       banner.classList.remove("hidden");
-    } else if (state.fuel <= 0) {
-      banner.textContent = "OUT OF DIESEL — Hauling on foot & siphon reserves (slow crawl)";
+    } else if (state.supplies.food <= 0) {
+      banner.textContent = "OUT OF FOOD! Tap Hunt or Buy/Trade immediately.";
       banner.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
     }
   }
 
-  // Trading Post Store
+  // --- Store & Roadside Trade ---
   function openStoreModal(lm, isStart) {
+    pauseTravel();
     const mult = lm.priceMult || 1.0;
+    const cart = {};
+    DATA.STORE_ITEMS.forEach(function (it) { cart[it.id] = 0; });
+
+    function itemPrice(it) { return Math.max(1, Math.round(it.basePrice * it.step * mult)); }
+    function cartCost() {
+      return DATA.STORE_ITEMS.reduce(function (s, it) { return s + (cart[it.id] / it.step) * itemPrice(it); }, 0);
+    }
+
     function renderStore() {
-      const itemsHtml = DATA.STORE_ITEMS.map(function (it) {
-        const price = Math.round(it.basePrice * mult);
-        const cur = Math.round(state[it.id]);
-        return '<div class="store-item">' +
-          '<div class="store-item-info">' +
-          '<strong>' + escapeHtml(it.name) + ' (+' + it.pack + ' ' + it.unit + ') &mdash; ' + price + ' ' + DATA.CURRENCY + '</strong>' +
-          '<small>' + escapeHtml(it.desc) + ' | Have: <strong>' + cur + ' ' + it.unit + '</strong></small>' +
-          '</div>' +
-          '<div class="store-controls">' +
-          '<button type="button" class="btn btn-amber btn-xs" data-buy="' + it.id + '"' + (state.chips < price || cur >= it.maxQty ? ' disabled' : '') + '>Buy</button>' +
-          '<button type="button" class="btn btn-steel btn-xs" data-sell="' + it.id + '"' + (cur < it.pack ? ' disabled' : '') + '>Sell</button>' +
-          '</div></div>';
+      const cost = cartCost();
+      const rows = DATA.STORE_ITEMS.map(function (it) {
+        const p = itemPrice(it);
+        return '<tr><td><strong>' + escapeHtml(it.name) + '</strong><br><small style="color:#574634">' + escapeHtml(it.desc) + '</small></td>' +
+          '<td>' + Math.round(state.supplies[it.id]) + '</td>' +
+          '<td>' + p + ' / ' + it.step + '</td>' +
+          '<td><div class="qty-ctrl">' +
+          '<button type="button" class="qty-btn" data-d="-1" data-id="' + it.id + '">-</button>' +
+          '<span style="min-width:28px;text-align:center;font-weight:700">' + cart[it.id] + '</span>' +
+          '<button type="button" class="qty-btn" data-d="1" data-id="' + it.id + '">+</button>' +
+          '</div></td></tr>';
       }).join("");
 
-      const html =
-        '<p style="margin:0 0 8px;"><strong>' + escapeHtml(lm.name) + ' Trading Post</strong> &bull; Your Balance: <strong>' + state.chips + ' ' + DATA.CURRENCY + '</strong>' +
-        (isStart ? '<br><small>Quartermaster tip: Grab at least 60 gal Diesel, 350+ lb Food, 5 Winter Gear, 20 Ammo, 2 Spare Parts, and 2 Med Kits.</small>' : '') +
-        '</p><div class="store-grid">' + itemsHtml + '</div>';
+      const bodyHtml = '<p><strong>' + escapeHtml(lm.name) + ' Supply Depot</strong> &mdash; Price Index: ' + Math.round(mult * 100) + '%</p>' +
+        '<table class="store-table"><thead><tr><th>Item</th><th>Owned</th><th>Price</th><th>Buy</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+        '<div class="store-summary"><span>Your Chips: ' + Math.round(state.chips) + '</span><span>Cart Total: ' + cost + ' Chips</span><span>Remaining: ' + Math.round(state.chips - cost) + '</span></div>';
 
-      openModal(lm.name.toUpperCase() + " — TRADING POST", html, [
-        {
-          label: isStart ? "Recommended Starter Kit" : "Close Store",
-          cls: isStart ? "btn-journal" : "btn-amber",
-          onClick: function () {
-            if (isStart) {
-              buyStarterKit(mult);
-              renderStore();
-            } else {
-              closeModal();
-            }
-          }
-        },
-        ...(isStart ? [{
-          label: "Done Shopping → Hit the Trail",
-          cls: "btn-amber",
-          onClick: function () {
-            closeModal();
-            setInfoMode("landmark");
-            updateHud();
-            saveGame();
-          }
-        }] : [])
-      ], !isStart);
-
-      $("modal-body").querySelectorAll("[data-buy]").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          const id = btn.getAttribute("data-buy");
-          const it = DATA.STORE_ITEMS.find(function (x) { return x.id === id; });
-          const price = Math.round(it.basePrice * mult);
-          if (state.chips >= price && state[id] < it.maxQty) {
-            state.chips -= price;
-            state[id] = Math.min(it.maxQty, state[id] + it.pack);
-            window.MAINE_SFX.click();
-            saveGame();
-            updateHud();
-            renderStore();
-          }
+      const actions = [];
+      if (isStart) {
+        actions.push({
+          label: "Buy Starter Kit",
+          cls: "btn-journal",
+          onClick: function () { buyStarterKit(mult); closeModal(); updateHud(); renderInfoPanel(); saveGame(); }
         });
+      }
+      actions.push({ label: "Leave Store", cls: "btn-olive", onClick: function () { closeModal(); updateHud(); } });
+      actions.push({
+        label: "Buy Cart (" + cost + " Chips)",
+        cls: "btn-amber",
+        disabled: cost <= 0 || cost > state.chips,
+        onClick: function () {
+          state.chips -= cost;
+          DATA.STORE_ITEMS.forEach(function (it) { state.supplies[it.id] += cart[it.id]; });
+          if (window.MAINE_SFX) window.MAINE_SFX.good();
+          addLog("Bought supplies at " + lm.shortName + " for " + cost + " Chips.", "good");
+          closeModal(); updateHud(); renderInfoPanel(); saveGame();
+        }
       });
 
-      $("modal-body").querySelectorAll("[data-sell]").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          const id = btn.getAttribute("data-sell");
+      openModal(lm.name.toUpperCase() + " — OUTPOST STORE", bodyHtml, actions, !isStart);
+      $("modal-body").querySelectorAll(".qty-btn").forEach(function (b) {
+        b.addEventListener("click", function () {
+          const id = b.getAttribute("data-id");
+          const d = Number(b.getAttribute("data-d"));
           const it = DATA.STORE_ITEMS.find(function (x) { return x.id === id; });
-          const refund = Math.round(it.basePrice * mult * 0.65);
-          if (state[id] >= it.pack) {
-            state[id] -= it.pack;
-            state.chips += refund;
-            window.MAINE_SFX.click();
-            saveGame();
-            updateHud();
-            renderStore();
-          }
+          if (!it) return;
+          const next = Math.max(0, cart[id] + d * it.step);
+          const testCost = cartCost() + ((next - cart[id]) / it.step) * itemPrice(it);
+          if (d > 0 && testCost > state.chips) return;
+          cart[id] = next;
+          renderStore();
         });
       });
     }
@@ -635,927 +558,855 @@
   }
 
   function buyStarterKit(mult) {
-    // Buys sensible starting load within player's Chips
-    const plan = [
-      { id: "fuel", times: 6 },
-      { id: "food", times: 12 },
-      { id: "gear", times: 5 },
-      { id: "ammo", times: 2 },
-      { id: "parts", times: 2 },
-      { id: "meds", times: 2 }
+    // Smart balanced starter kit scaled to player's starting chips
+    const kit = [
+      { id: "food",    qty: 450 },
+      { id: "fuel",    qty: 75 },
+      { id: "ammo",    qty: 60 },
+      { id: "coats",   qty: 5 },
+      { id: "medkits", qty: 3 },
+      { id: "tires",   qty: 2 },
+      { id: "axles",   qty: 1 },
+      { id: "belts",   qty: 2 }
     ];
-    plan.forEach(function (entry) {
-      const it = DATA.STORE_ITEMS.find(function (x) { return x.id === entry.id; });
-      const price = Math.round(it.basePrice * mult);
-      for (let i = 0; i < entry.times; i++) {
-        if (state.chips >= price && state[it.id] < it.maxQty) {
-          state.chips -= price;
-          state[it.id] = Math.min(it.maxQty, state[it.id] + it.pack);
+    let spent = 0;
+    kit.forEach(function (k) {
+      const it = DATA.STORE_ITEMS.find(function (x) { return x.id === k.id; });
+      const steps = Math.floor(k.qty / it.step);
+      const unitP = Math.max(1, Math.round(it.basePrice * it.step * mult));
+      for (let i = 0; i < steps; i++) {
+        if (state.chips >= unitP) {
+          state.chips -= unitP;
+          state.supplies[k.id] += it.step;
+          spent += unitP;
         }
       }
     });
-    addLog("Loaded starter supplies at Casco Outpost.", "good");
-    saveGame();
-    updateHud();
+    if (window.MAINE_SFX) window.MAINE_SFX.good();
+    addLog("Outfitted caravan with Starter Kit (" + spent + " Chips).", "good");
   }
 
-  // Roadside Trade Offer (when not at an outpost)
   function openRoadsideTrade() {
+    pauseTravel();
+    const curLm = getLandmark(state.currentLandmarkId);
+    if (state.atLandmark && curLm.store) {
+      openStoreModal(curLm, false);
+      return;
+    }
+    // Random passing trader offer
     const offers = [
-      { give: "fuel", giveQty: 10, get: "food", getQty: 75, text: "A stranded plow crew offers 75 lb of canned venison for 10 gal of Diesel." },
-      { give: "food", giveQty: 60, get: "fuel", getQty: 12, text: "Two snowmobilers offer 12 gal of Diesel for 60 lb of Food." },
-      { give: "ammo", giveQty: 15, get: "meds", getQty: 1, text: "A roaming medic offers 1 Field Med Kit for 15 Rifle Shells." },
-      { give: "chips", giveQty: 50, get: "parts", getQty: 1, text: "A scrapper in a rusted boxcar offers 1 Rig Spare Part kit for 50 Chips." },
-      { give: "gear", giveQty: 1, get: "fuel", getQty: 15, text: "A frostbitten trapper offers 15 gal of Diesel for 1 Thermal Winter Gear set." }
+      { want: "ammo", wantQty: 15, give: "food", giveQty: 75, text: "A southbound hunter offers 75 lb of jerky for 15 rifle rounds." },
+      { want: "food", wantQty: 60, give: "fuel", giveQty: 14, text: "A stranded tanker crew offers 14 gal of diesel for 60 lb of rations." },
+      { want: "coats", wantQty: 1, give: "tires", giveQty: 1, text: "A shivering courier offers a heavy spare tire for 1 winter coat." },
+      { want: "ammo", wantQty: 10, give: "medkits", giveQty: 1, text: "A field nurse trades 1 Medkit for 10 rounds of rifle ammo." },
+      { want: "fuel", wantQty: 10, give: "axles", giveQty: 1, text: "A roadside welder offers a reinforced spare axle for 10 gal of diesel." }
     ];
-    const offer = offers[Math.floor(Math.random() * offers.length)];
-    const canAfford = state[offer.give] >= offer.giveQty;
-    openModal("ROADSIDE BARTER", '<p>' + escapeHtml(offer.text) + '</p><p>You currently have <strong>' + Math.round(state[offer.give]) + '</strong> of the requested item.</p>', [
-      { label: "Decline", cls: "btn-steel", onClick: closeModal },
-      {
-        label: "Accept Trade",
-        cls: "btn-amber",
-        disabled: !canAfford,
-        onClick: function () {
-          state[offer.give] -= offer.giveQty;
-          state[offer.get] += offer.getQty;
-          addLog("Completed roadside trade: gave " + offer.giveQty + " " + offer.give + " for " + offer.getQty + " " + offer.get + ".", "good");
-          saveGame();
-          closeModal();
+    const of = offers[Math.floor(Math.random() * offers.length)];
+    const canAfford = state.supplies[of.want] >= of.wantQty;
+    openModal(
+      "ROADSIDE BARTER",
+      "<p>" + escapeHtml(of.text) + "</p><p>You currently have <strong>" + Math.round(state.supplies[of.want]) + "</strong> " + of.want + ".</p>",
+      [
+        { label: "Decline", cls: "btn-olive", onClick: closeModal },
+        {
+          label: "Accept Trade",
+          cls: "btn-amber",
+          disabled: !canAfford,
+          onClick: function () {
+            state.supplies[of.want] -= of.wantQty;
+            state.supplies[of.give] += of.giveQty;
+            if (window.MAINE_SFX) window.MAINE_SFX.good();
+            addLog("Traded " + of.wantQty + " " + of.want + " for " + of.giveQty + " " + of.give + ".", "good");
+            closeModal(); updateHud(); renderInfoPanel(); saveGame();
+          }
         }
-      }
-    ], true);
+      ],
+      true
+    );
   }
 
-  // River Crossing Modal
-  function openRiverCrossing(lm) {
-    let iceInches = state.temp <= 18 ? 10 : state.temp <= 28 ? 6 : state.temp <= 36 ? 3 : 0;
-    iceInches = Math.max(0, iceInches + Math.floor(Math.random() * 4) - 1);
-    let depthFt = Math.max(2.0, +(lm.baseDepth + (state.date.month === 5 ? 1.5 : 0) + (Math.random() * 1.6 - 0.8)).toFixed(1));
+  // --- Fuel Scavenging (Deluxe Grass/Forage analog) ---
+  function doScavengeFuel() {
+    if (!state || state.ended) return;
+    pauseTravel();
+    const curLm = getLandmark(state.currentLandmarkId);
+    const rate = DATA.SALVAGE_RATES[curLm.salvage] || DATA.SALVAGE_RATES.Fair;
+    const prof = getProfession(state.professionId);
+    const bonus = prof.huntBonus ? 1.25 : 1.0;
+    const found = Math.round((rate.min + Math.random() * (rate.max - rate.min)) * bonus);
+    state.supplies.fuel += found;
+    passCampDay(false);
+    if (window.MAINE_SFX) window.MAINE_SFX.good();
+    addLog("Spent a day scavenging (" + curLm.salvage + " zone) and siphoned " + found + " gal of diesel.", "good");
+    updateHud(); renderInfoPanel(); saveGame();
+  }
+
+  // --- 3 Route Fork Decision Modal ---
+  function openForkModal(lm) {
+    pauseTravel();
+    const fk = lm.fork;
+    const cards = fk.options.map(function (op, idx) {
+      return '<div class="fork-card">' +
+        '<h3>' + escapeHtml(op.label) + '</h3>' +
+        '<span class="fork-badge">' + escapeHtml(op.badge) + '</span>' +
+        '<p><strong>Pros:</strong> ' + escapeHtml(op.rewardNote) + '</p>' +
+        '<p><strong>Risks:</strong> ' + escapeHtml(op.riskNote) + '</p>' +
+        '<button type="button" class="btn btn-amber" data-fork-idx="' + idx + '">Take This Route &rarr;</button>' +
+        '</div>';
+    }).join("");
+
+    openModal(
+      "ROUTE FORK — " + lm.name.toUpperCase(),
+      "<p>" + escapeHtml(fk.prompt) + "</p><div class='fork-grid'>" + cards + "</div>",
+      [{ label: "Stay & Prepare", cls: "btn-olive", onClick: closeModal }],
+      true
+    );
+
+    $("modal-body").querySelectorAll("[data-fork-idx]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const op = fk.options[Number(b.getAttribute("data-fork-idx"))];
+        const nxt = getLandmark(op.nextId);
+        state.nextLandmarkId = nxt.id;
+        state.legTotalMiles = legDistance(lm, nxt);
+        state.legTraveled = 0;
+        addLog("Chose fork toward " + nxt.name + " (" + state.legTotalMiles + " mi).", "good");
+        closeModal();
+        leaveLandmark();
+      });
+    });
+  }
+
+  // --- Deluxe 5-Option River Crossing Modal ---
+  function openRiverCrossing(lm, onCrossed) {
+    pauseTravel();
+    const rv = lm.river;
+    let depth = +(rv.baseDepth + (Math.random() * 1.4 - 0.6)).toFixed(1);
+    if (depth < 1.6) depth = 1.6;
+
+    function resolveCrossing(method) {
+      let risk = 0;
+      if (method === "ferry") {
+        state.chips -= rv.ferryCost;
+        addLog("Paid " + rv.ferryCost + " Chips for the " + rv.name + " ferry. Crossed dry!", "good");
+        if (window.MAINE_SFX) window.MAINE_SFX.good();
+        closeModal(); onCrossed(); return;
+      }
+      if (method === "ford") {
+        risk = depth <= 2.8 ? 0.04 : (depth <= 3.6 ? 0.25 : 0.62);
+      } else if (method === "float") {
+        risk = depth <= 4.5 ? 0.16 : 0.34;
+      } else if (method === "guide") {
+        state.chips -= rv.guideCost;
+        risk = depth <= 4.2 ? 0.05 : 0.14;
+      }
+
+      if (Math.random() < risk) {
+        const lostFood = Math.min(state.supplies.food, Math.round(25 + Math.random() * 45));
+        const lostFuel = Math.min(state.supplies.fuel, Math.round(4 + Math.random() * 8));
+        state.supplies.food -= lostFood;
+        state.supplies.fuel -= lostFuel;
+        state.rigHp = Math.max(20, state.rigHp - 15);
+        const victim = pickRandomAlive();
+        if (victim) victim.hp = Math.max(8, victim.hp - 18);
+        if (window.MAINE_SFX) window.MAINE_SFX.bad();
+        addLog("Rough crossing at " + rv.name + "! Lost " + lostFood + " lb food & " + lostFuel + " gal fuel.", "bad");
+      } else {
+        if (window.MAINE_SFX) window.MAINE_SFX.good();
+        addLog("Successfully crossed " + rv.name + " (" + method + ").", "good");
+      }
+      closeModal(); updateHud(); saveGame(); onCrossed();
+    }
 
     function renderRiver() {
-      const iceStatus = iceInches >= 8 ? "Thick & Solid (" + iceInches + " in)" : iceInches >= 4 ? "Sketchy (" + iceInches + " in)" : "Thin / Broken (" + iceInches + " in)";
-      const html =
-        '<p><strong>' + escapeHtml(lm.riverName) + '</strong> at ' + escapeHtml(lm.shortName) + '</p>' +
-        '<p>' + escapeHtml(lm.blurb) + '</p>' +
-        '<div class="store-grid" style="margin-top:8px;">' +
-        '<div class="store-item"><div class="store-item-info"><strong>Width & Depth</strong><small>' + lm.baseWidth + ' ft wide &bull; ' + depthFt + ' ft deep</small></div></div>' +
-        '<div class="store-item"><div class="store-item-info"><strong>Ice Shelf</strong><small>' + iceStatus + ' &bull; Temp ' + state.temp + '°F</small></div></div>' +
+      const iceNote = state.temp <= 30 ? "Floating Ice" : "Open Water";
+      const html = "<p>The <strong>" + escapeHtml(rv.name) + "</strong> blocks the highway at " + escapeHtml(lm.name) + ".</p>" +
+        '<div class="river-stats">' +
+        '<div class="river-stat"><span>Depth</span><strong>' + depth.toFixed(1) + ' ft</strong></div>' +
+        '<div class="river-stat"><span>Width</span><strong>' + rv.widthFt + ' ft</strong></div>' +
+        '<div class="river-stat"><span>Current</span><strong>' + escapeHtml(rv.current) + '</strong></div>' +
+        '<div class="river-stat"><span>Surface</span><strong>' + iceNote + '</strong></div>' +
         '</div>' +
-        '<p style="margin-top:8px;"><small>Ice ≥ 8 in is safest for driving across. Depth ≤ 3.5 ft is safest for fording. The cable-barge ferry guarantees safe crossing for ' + lm.ferryCost + ' ' + DATA.CURRENCY + '.</small></p>';
+        '<p style="font-family:sans-serif;font-size:12px;">Your Chips: <strong>' + Math.round(state.chips) + '</strong>. Ford safely under 3.0 ft; Caulk & Float on deep water; Ferry guarantees a dry ride.</p>';
 
-      openModal("RIVER CROSSING — " + lm.riverName.toUpperCase(), html, [
-        {
-          label: "Cross the Ice",
-          cls: "btn-amber",
-          onClick: function () {
-            const lobsterBonus = state.professionId === "lobsterman" ? 0.15 : 0;
-            const successChance = iceInches >= 8 ? 0.94 : iceInches >= 5 ? 0.68 + lobsterBonus : 0.25 + lobsterBonus;
-            if (Math.random() < successChance) {
-              state.crossedRivers[lm.id] = true;
-              addLog("Drove the Iron Sled safely across the " + lm.riverName + " ice shelf!", "good");
-              closeModal();
-              leaveLandmark();
-            } else {
-              const lostFood = Math.min(state.food, 35 + Math.floor(Math.random() * 40));
-              const lostFuel = Math.min(state.fuel, 6 + Math.floor(Math.random() * 8));
-              state.food -= lostFood;
-              state.fuel -= lostFuel;
-              state.rigHp = Math.max(15, state.rigHp - 22);
-              const victim = pickRandomAlive();
-              if (victim) {
-                victim.hp = Math.max(5, victim.hp - 24);
-                victim.illness = DATA.ILLNESSES[4]; // Hypothermia
-              }
-              state.crossedRivers[lm.id] = true;
-              window.MAINE_SFX.alert();
-              addLog("CRACK! Thin ice gave way on the " + lm.riverName + "! Winched out after losing " + lostFood + " lb food and " + lostFuel + " gal fuel.", "bad");
-              closeModal();
-              leaveLandmark();
+      openModal(
+        "RIVER CROSSING — " + rv.name.toUpperCase(),
+        html,
+        [
+          { label: "1. Ford River", cls: "btn-olive", onClick: function () { resolveCrossing("ford"); } },
+          { label: "2. Caulk & Float", cls: "btn-olive", onClick: function () { resolveCrossing("float"); } },
+          { label: "3. Hire Ferry (" + rv.ferryCost + "c)", cls: "btn-amber", disabled: state.chips < rv.ferryCost, onClick: function () { resolveCrossing("ferry"); } },
+          { label: "4. Local Guide (" + rv.guideCost + "c)", cls: "btn-journal", disabled: state.chips < rv.guideCost, onClick: function () { resolveCrossing("guide"); } },
+          {
+            label: "5. Wait a Day",
+            cls: "btn-olive",
+            onClick: function () {
+              passCampDay(true);
+              depth = Math.max(1.5, +(depth - (0.3 + Math.random() * 0.6)).toFixed(1));
+              addLog("Waited a day at " + rv.name + ". Water dropped to " + depth.toFixed(1) + " ft.", "");
+              updateHud(); renderRiver();
             }
           }
-        },
-        {
-          label: "Ford Shallows",
-          cls: "btn-journal",
-          onClick: function () {
-            const safe = depthFt <= 3.5 ? 0.9 : depthFt <= 5.0 ? 0.55 : 0.25;
-            if (Math.random() < safe) {
-              state.crossedRivers[lm.id] = true;
-              addLog("Forded the icy shallows of the " + lm.riverName + " without swamping the engine.", "good");
-              closeModal();
-              leaveLandmark();
-            } else {
-              const lostFood = Math.min(state.food, 40 + Math.floor(Math.random() * 35));
-              state.food -= lostFood;
-              state.rigHp = Math.max(15, state.rigHp - 18);
-              state.crossedRivers[lm.id] = true;
-              window.MAINE_SFX.alert();
-              addLog("Deep current swamped the trailer on the " + lm.riverName + "! Lost " + lostFood + " lb food and soaked the treads.", "bad");
-              closeModal();
-              leaveLandmark();
-            }
-          }
-        },
-        {
-          label: "Hire Ferry (" + lm.ferryCost + " " + DATA.CURRENCY + ")",
-          cls: "btn-steel",
-          disabled: state.chips < lm.ferryCost,
-          onClick: function () {
-            state.chips -= lm.ferryCost;
-            state.crossedRivers[lm.id] = true;
-            addLog("Paid " + lm.ferryCost + " Chips for the cable-barge ferry across the " + lm.riverName + ". Dry and safe.", "good");
-            closeModal();
-            leaveLandmark();
-          }
-        },
-        {
-          label: "Wait 1 Day",
-          cls: "btn-steel",
-          onClick: function () {
-            passCampDay(false);
-            iceInches = Math.max(0, iceInches + (state.temp <= 22 ? 2 : -1));
-            depthFt = Math.max(2.0, +(depthFt + (Math.random() * 0.8 - 0.5)).toFixed(1));
-            renderRiver();
-          }
-        }
-      ], false);
+        ],
+        false
+      );
     }
     renderRiver();
   }
 
-  // Walk-and-aim hunting
-  function openHuntModal() {
-    if (state.ammo <= 0) {
-      openModal("NO RIFLE AMMO", "<p>You have 0 rifle shells left. Trade or buy Ammo at an outpost before hunting.</p>", [
-        { label: "OK", cls: "btn-amber", onClick: closeModal }
-      ], true);
-      return;
-    }
-    const html =
-      '<div class="hunt-wrap">' +
-      '<div class="hunt-hud">' +
-      '<span id="hunt-ammo">Ammo: ' + state.ammo + '</span>' +
-      '<span id="hunt-meat">Haul: 0 / 100 lb</span>' +
-      '<span id="hunt-time">Time: 45s</span>' +
-      '</div>' +
-      '<div class="hunt-stage">' +
-      '<canvas id="hunt-canvas" width="640" height="400"></canvas>' +
-      '<div id="hunt-joystick" class="joystick" aria-label="Move"><div id="hunt-knob" class="knob"></div></div>' +
-      '<div class="aim-pad" aria-label="Aim">' +
-      '<button type="button" data-aim="0,-1">N</button>' +
-      '<button type="button" data-aim="1,-1">NE</button>' +
-      '<button type="button" data-aim="1,0">E</button>' +
-      '<button type="button" data-aim="1,1">SE</button>' +
-      '<button type="button" data-aim="0,1">S</button>' +
-      '<button type="button" data-aim="-1,1">SW</button>' +
-      '<button type="button" data-aim="-1,0">W</button>' +
-      '<button type="button" data-aim="-1,-1">NW</button>' +
-      '<button type="button" id="hunt-fire" class="fire-btn">Fire</button>' +
-      '</div>' +
-      '</div>' +
-      '<p class="mini-help">Walk with the left stick, tap the snow, or WASD. Aim with the right pad or arrow keys. Fire sends a shot that stops on trees, rocks, logs, and wrecks. Carry limit 100 lb.</p>' +
-      '</div>';
-
-    openModal("WOODS HUNT — WALK AND AIM", html, [
-      {
-        label: "End Hunt Early",
-        cls: "btn-amber",
-        onClick: function () {
-          if (activeHunt) activeHunt.stop();
-        }
-      }
-    ], false);
-    $("modal-card").classList.add("modal-wide");
-
-    const canvas = $("hunt-canvas");
-    const yieldMult = state.professionId === "logger" ? 1.25 : 1.0;
-    activeHunt = window.MAINE_MINI.createWalkHunt(canvas, {
-      ammo: state.ammo,
-      yieldMult: yieldMult,
-      seconds: 45,
-      onUpdate: function (u) {
-        if ($("hunt-ammo")) $("hunt-ammo").textContent = "Ammo: " + u.ammo;
-        if ($("hunt-meat")) $("hunt-meat").textContent = "Haul: " + u.meat + " / 100 lb";
-        if ($("hunt-time")) $("hunt-time").textContent = "Time: " + u.timeLeft + "s";
-      },
-      onDone: function (res) {
-        activeHunt = null;
-        state.ammo = res.ammoLeft;
-        state.food += res.meatCarried;
-        passCampDay(false);
-        addLog("Hunted the spruce woods: fired " + res.shots + " shells, hauled back " + res.meatCarried + " lb of fresh meat.", res.meatCarried > 0 ? "good" : "warn");
-        $("modal-card").classList.remove("modal-wide");
-        openModal("HUNT COMPLETE", '<p>Shots fired: <strong>' + res.shots + '</strong> &bull; Hits: <strong>' + res.hits + '</strong></p><p>Meat brought back to the Iron Sled: <strong>' + res.meatCarried + ' lb</strong>' + (res.rawMeat > 100 ? ' (capped at 100 lb carry limit)' : '') + '.</p>', [
-          { label: "Back to Trail", cls: "btn-amber", onClick: closeModal }
-        ], true);
-      }
-    });
-    window.MAINE_HUNT = activeHunt;
+  // --- East Coast Map Modal ---
+  function openMapModal() {
+    pauseTravel();
+    openModal(
+      "EAST COAST TRAIL MAP — MIAMI TO FORT KENT",
+      '<div class="mini-wrap"><canvas id="map-canvas" class="map-canvas" width="640" height="360"></canvas>' +
+      '<p style="margin:4px 0 0;font-family:sans-serif;font-size:12px;">Solid amber line = traveled route. Dashed lines = upcoming legs & alternate forks. Blue dots = rivers.</p></div>',
+      [{ label: "Close Map", cls: "btn-amber", onClick: closeModal }],
+      true
+    );
+    const mc = $("map-canvas");
+    if (mc) ART.renderEastCoastMap(mc, state);
   }
 
-  const GUIDE_COST = 70;
-  const PORTAGE_FUEL = 16;
-  const PORTAGE_FOOD = 50;
+  // --- Walk-and-Aim Hunting Modal ---
+  function openHuntModal() {
+    pauseTravel();
+    if (state.supplies.ammo <= 0) {
+      openModal("NO AMMUNITION", "<p>You have 0 rifle rounds left. Buy or trade for ammo before hunting.</p>", [{ label: "OK", cls: "btn-amber", onClick: closeModal }], true);
+      return;
+    }
+    const prof = getProfession(state.professionId);
+    const yieldMult = 1 + (prof.huntBonus || 0);
+    const carryLimit = 150;
 
+    openModal(
+      "WILDERNESS HUNT — WALK & AIM",
+      '<div class="mini-wrap">' +
+      '<div class="mini-hud"><span id="mh-ammo">Ammo: ' + state.supplies.ammo + '</span><span id="mh-meat">Meat: 0 / ' + carryLimit + ' lb</span><span id="mh-time">Time: 32s</span></div>' +
+      '<canvas id="hunt-canvas" class="mini-canvas" width="640" height="360"></canvas>' +
+      '<div class="mini-controls">' +
+      '<div class="dpad">' +
+      '<span></span><button type="button" data-pad="0,-1">&uarr;</button><span></span>' +
+      '<button type="button" data-pad="-1,0">&larr;</button><button type="button" data-pad="0,1">&darr;</button><button type="button" data-pad="1,0">&rarr;</button>' +
+      '</div>' +
+      '<span style="font-family:sans-serif;font-size:11.5px;color:#4d3822;">WASD/Arrows or D-Pad to move &bull; Tap target or Space/FIRE to shoot</span>' +
+      '<button type="button" id="btn-hunt-fire" class="btn btn-amber">FIRE</button>' +
+      '</div></div>',
+      [{ label: "End Hunt", cls: "btn-olive", onClick: function () { if (activeMini) activeMini.stop(); } }],
+      false
+    );
+
+    const hc = $("hunt-canvas");
+    activeMini = MINI.createWalkHuntSession(hc, {
+      ammo: state.supplies.ammo,
+      lat: state.currentLat,
+      yieldMult: yieldMult,
+      carryLimit: carryLimit,
+      onUpdate: function (u) {
+        if ($("mh-ammo")) $("mh-ammo").textContent = "Ammo: " + u.ammo;
+        if ($("mh-meat")) $("mh-meat").textContent = "Meat: " + u.meat + " / " + carryLimit + " lb";
+        if ($("mh-time")) $("mh-time").textContent = "Time: " + u.timeLeft + "s";
+      },
+      onDone: function (res) {
+        activeMini = null;
+        state.supplies.ammo = res.ammoLeft;
+        state.supplies.food += res.meatCarried;
+        passCampDay(false);
+        addLog("Hunted " + res.meatCarried + " lb of fresh meat (" + res.hits + "/" + res.shots + " hits).", res.meatCarried > 0 ? "good" : "");
+        openModal(
+          "HUNT REPORT",
+          "<p>Shots fired: <strong>" + res.shots + "</strong> &bull; Hits: <strong>" + res.hits + "</strong></p>" +
+          "<p>You hauled <strong>" + res.meatCarried + " lb</strong> of meat back to the Iron Sled" +
+          (res.rawMeat > res.meatCarried ? " (left " + (res.rawMeat - res.meatCarried) + " lb behind — cargo cap " + carryLimit + " lb)." : ".") + "</p>",
+          [{ label: "Back to Trail", cls: "btn-amber", onClick: function () { closeModal(); updateHud(); renderInfoPanel(); saveGame(); } }],
+          true
+        );
+      }
+    });
+
+    $("modal-body").querySelectorAll("[data-pad]").forEach(function (btn) {
+      const parts = btn.getAttribute("data-pad").split(",").map(Number);
+      btn.addEventListener("pointerdown", function () { if (activeMini) activeMini.setPad(parts[0], parts[1]); });
+      btn.addEventListener("pointerup", function () { if (activeMini) activeMini.setPad(0, 0); });
+      btn.addEventListener("pointerleave", function () { if (activeMini) activeMini.setPad(0, 0); });
+    });
+    const fBtn = $("btn-hunt-fire");
+    if (fBtn) fBtn.addEventListener("click", function () { if (activeMini) activeMini.fire(); });
+  }
+
+  // --- Rest & Med/Fix Modals ---
+  function openRestModal() {
+    pauseTravel();
+    openModal(
+      "MAKE CAMP & REST",
+      "<p>Resting heals crew members and lets storms pass, while consuming daily food rations (no diesel burned).</p>",
+      [
+        { label: "Cancel", cls: "btn-olive", onClick: closeModal },
+        { label: "Rest 1 Day", cls: "btn-journal", onClick: function () { doRest(1); } },
+        { label: "Rest 3 Days", cls: "btn-amber", onClick: function () { doRest(3); } }
+      ],
+      true
+    );
+  }
+  function doRest(days) {
+    for (let i = 0; i < days; i++) passCampDay(true);
+    addLog("Rested in camp for " + days + " day" + (days > 1 ? "s" : "") + ". Crew health improved.", "good");
+    closeModal(); updateHud(); renderInfoPanel(); saveGame();
+  }
+
+  function openMedFixModal() {
+    pauseTravel();
+    const sick = aliveCrew().filter(function (m) { return m.illness || m.hp < 85; });
+    const s = state.supplies;
+    const html = "<p><strong>Rig Condition:</strong> " + state.rigHp + "% &bull; <strong>Medkits:</strong> " + s.medkits +
+      " &bull; <strong>Parts:</strong> " + s.tires + " Tires, " + s.axles + " Axles, " + s.belts + " Belts</p>" +
+      "<p>" + (sick.length ? "Crew needing care: " + sick.map(function (m) { return escapeHtml(m.name) + " (" + m.hp + "%)"; }).join(", ") : "Everyone in the crew is in solid shape!") + "</p>";
+
+    openModal(
+      "MEDICAL & RIG REPAIR",
+      html,
+      [
+        { label: "Close", cls: "btn-olive", onClick: closeModal },
+        {
+          label: "Use Medkit (" + s.medkits + ")",
+          cls: "btn-journal",
+          disabled: s.medkits <= 0 || !sick.length,
+          onClick: function () {
+            s.medkits -= 1;
+            const prof = getProfession(state.professionId);
+            const heal = Math.round(35 * (1 + (prof.healBonus || 0)));
+            sick.sort(function (a, b) { return a.hp - b.hp; })[0];
+            const t = sick[0];
+            t.hp = Math.min(100, t.hp + heal);
+            t.illness = null;
+            if (window.MAINE_SFX) window.MAINE_SFX.good();
+            addLog("Treated " + t.name + " with a Medkit (now " + t.hp + "%).", "good");
+            closeModal(); updateHud(); renderInfoPanel(); saveGame();
+          }
+        },
+        {
+          label: "Repair Rig (1 Belt/Tire)",
+          cls: "btn-amber",
+          disabled: state.rigHp >= 100 || (s.belts <= 0 && s.tires <= 0),
+          onClick: function () {
+            if (s.belts > 0) s.belts -= 1; else s.tires -= 1;
+            const prof = getProfession(state.professionId);
+            const fix = Math.round(35 * (1 + (prof.repairBonus || 0)));
+            state.rigHp = Math.min(100, state.rigHp + fix);
+            if (window.MAINE_SFX) window.MAINE_SFX.good();
+            addLog("Repaired the Iron Sled to " + state.rigHp + "%.", "good");
+            closeModal(); updateHud(); renderInfoPanel(); saveGame();
+          }
+        }
+      ],
+      true
+    );
+  }
+
+  // --- St. John River Rapids / Portage Finale ---
   function openFinaleChoice() {
     pauseTravel();
-    const html =
-      '<img class="landmark-art" src="assets/rapids.png" alt="" />' +
-      '<p><strong>The St. John River</strong> is the last road to Fort Kent. The old highway bridge is down, and the river runs fast between ice and rock.</p>' +
-      '<p>Raft the rapids yourself for a chance at a clean-run bonus, hire a river guide for <strong>' + GUIDE_COST + ' Chips</strong>, or portage the Iron Sled along the old road. Portage costs <strong>' + PORTAGE_FUEL + ' gal diesel</strong>, <strong>' + PORTAGE_FOOD + ' lb food</strong>, and 4 days.</p>';
-    openModal("FINAL LEG — ST. JOHN RIVER", html, [
-      { label: "Raft the Rapids", cls: "btn-amber", onClick: function () { startRapids(false); } },
-      { label: "Hire Guide (" + GUIDE_COST + " Chips)", cls: "btn-journal", disabled: state.chips < GUIDE_COST, onClick: function () {
-        state.chips -= GUIDE_COST;
-        addLog("Paid " + GUIDE_COST + " Chips for a St. John river guide.", "good");
-        startRapids(true);
-      } },
-      { label: "Portage by Road", cls: "btn-steel", onClick: doPortage }
-    ], false);
+    openModal(
+      "FINAL APPROACH — ST. JOHN RIVER TO FORT KENT",
+      "<p>Only 90 miles remain to <strong>Fort Kent Safe Haven</strong>! Choose how to finish the 2,000-mile journey:</p>" +
+      "<p><strong>1. Run the St. John Rapids by Raft:</strong> Fast, thrilling river dash for a <strong>+600 Score Bonus</strong> (watch out for rocks & ice!).</p>" +
+      "<p><strong>2. Hire a River Pilot (40 Chips):</strong> Easier rapids steering + <strong>+400 Score Bonus</strong>.</p>" +
+      "<p><strong>3. Overland Portage Trail:</strong> Safe slow trek (costs 6 days of food & 10 gal fuel, no bonus).</p>",
+      [
+        { label: "Overland Portage", cls: "btn-olive", onClick: doPortage },
+        { label: "Guided Rapids (40c)", cls: "btn-journal", disabled: state.chips < 40, onClick: function () { state.chips -= 40; startRapids(true); } },
+        { label: "Run St. John Rapids!", cls: "btn-amber", onClick: function () { startRapids(false); } }
+      ],
+      false
+    );
   }
 
   function doPortage() {
-    state.fuel = Math.max(0, state.fuel - PORTAGE_FUEL);
-    state.food = Math.max(0, state.food - PORTAGE_FOOD);
-    for (let i = 0; i < 4; i++) passCampDay(false);
-    state.finaleDone = true;
-    state.rapidsBonus = 0;
-    addLog("Portaged the Iron Sled around the St. John rapids. Lost fuel, food, and 4 days.", "warn");
-    arriveFortKent();
+    state.supplies.fuel = Math.max(0, state.supplies.fuel - 10);
+    for (let i = 0; i < 6; i++) passCampDay(false);
+    state.miles = DATA.TOTAL_MILES;
+    closeModal();
+    arriveFortKent(0);
   }
 
   function startRapids(guided) {
-    const html =
-      '<div class="hunt-wrap">' +
-      '<div class="hunt-hud"><span id="rapids-progress">Run: 0%</span><span id="rapids-hits">Hits: 0</span><span>' + (guided ? "Guide steering" : "Steer left / right") + '</span></div>' +
-      '<canvas id="rapids-canvas" width="640" height="400"></canvas>' +
-      '<div class="rapids-controls">' +
-      '<button type="button" id="rapids-left" class="btn btn-steel btn-lg">◀ Left</button>' +
-      '<button type="button" id="rapids-right" class="btn btn-steel btn-lg">Right ▶</button>' +
-      '</div>' +
-      '<p class="mini-help">Hold Left or Right, or use arrow keys. Avoid rocks, ice floes, wrecks, and whirlpools.</p>' +
-      '</div>';
-    openModal(guided ? "ST. JOHN RAPIDS — GUIDED" : "ST. JOHN RAPIDS", html, [], false);
-    $("modal-card").classList.add("modal-wide");
-    activeRapids = window.MAINE_MINI.createRapids($("rapids-canvas"), {
+    openModal(
+      "ST. JOHN RIVER RAPIDS",
+      '<div class="mini-wrap">' +
+      '<div class="mini-hud"><span id="rp-hull">Raft Hull: 100%</span><span id="rp-prog">Progress: 0%</span></div>' +
+      '<canvas id="rapids-canvas" class="mini-canvas" width="640" height="360"></canvas>' +
+      '<div class="mini-controls">' +
+      '<button type="button" id="rp-left" class="btn btn-olive">&larr; Steer Left</button>' +
+      '<span style="font-family:sans-serif;font-size:11.5px;color:#4d3822;">Dodge rocks & ice floes!</span>' +
+      '<button type="button" id="rp-right" class="btn btn-olive">Steer Right &rarr;</button>' +
+      '</div></div>',
+      [],
+      false
+    );
+    const rc = $("rapids-canvas");
+    activeMini = MINI.createRapidsSession(rc, {
       guided: guided,
-      distance: 2200,
       onUpdate: function (u) {
-        if ($("rapids-progress")) $("rapids-progress").textContent = "Run: " + Math.round(u.progress * 100) + "%";
-        if ($("rapids-hits")) $("rapids-hits").textContent = "Hits: " + u.hits;
-      },
-      onHit: function (kind, hits) {
-        const foodLoss = Math.min(state.food, kind === "wreck" ? 28 : 16);
-        const fuelLoss = Math.min(state.fuel, kind === "ice" ? 4 : 2);
-        state.food -= foodLoss;
-        state.fuel -= fuelLoss;
-        const v = pickRandomAlive();
-        if (v) v.hp = Math.max(1, v.hp - (kind === "whirl" ? 8 : 6));
-        addLog("Hit a " + kind + " on the St. John. Lost " + foodLoss + " lb food and " + fuelLoss + " gal diesel.", "bad");
+        if ($("rp-hull")) $("rp-hull").textContent = "Raft Hull: " + u.hull + "%";
+        if ($("rp-prog")) $("rp-prog").textContent = "Progress: " + u.progress + "%";
       },
       onDone: function (res) {
-        activeRapids = null;
-        state.finaleDone = true;
-        state.rapidsHits = res.hits;
-        state.rapidsBonus = (!guided && res.clean) ? 450 : 0;
-        if (state.rapidsBonus) addLog("Clean run through the St. John rapids. Bonus +" + state.rapidsBonus + ".", "good");
-        else addLog("Reached the Fort Kent landing after " + res.hits + " rapids hit" + (res.hits === 1 ? "" : "s") + ".", res.hits ? "warn" : "good");
-        $("modal-card").classList.remove("modal-wide");
-        arriveFortKent();
+        activeMini = null;
+        state.miles = DATA.TOTAL_MILES;
+        if (res.survived) {
+          addLog("Ran the St. John River Rapids cleanly! (Hull " + res.hull + "%)", "good");
+          arriveFortKent(guided ? 400 : 600);
+        } else {
+          state.supplies.food = Math.round(state.supplies.food * 0.5);
+          aliveCrew().forEach(function (m) { m.hp = Math.max(15, m.hp - 20); });
+          addLog("Raft broke up near Fort Kent — locals pulled your crew ashore!", "warn");
+          arriveFortKent(100);
+        }
       }
     });
-    window.MAINE_RAPIDS = activeRapids;
-  }
-
-  function arriveFortKent() {
-    const goal = DATA.LANDMARKS[DATA.LANDMARKS.length - 1];
-    state.miles = goal.mile;
-    state.landmarkIndex = DATA.LANDMARKS.length - 1;
-    state.atLandmark = true;
-    state.traveling = false;
-    setInfoMode("landmark");
-    updateHud();
-    showVictoryScreen();
-  }
-
-  // Rest Modal
-  function openRestModal() {
-    openModal("MAKE CAMP & REST", '<p>Resting burns no travel diesel and lets your crew recover health and fight off illness. Food is still consumed each day.</p>', [
-      { label: "Cancel", cls: "btn-steel", onClick: closeModal },
-      { label: "Rest 1 Day", cls: "btn-journal", onClick: function () { doRest(1); } },
-      { label: "Rest 2 Days", cls: "btn-amber", onClick: function () { doRest(2); } },
-      { label: "Rest 3 Days", cls: "btn-amber", onClick: function () { doRest(3); } }
-    ], true);
-  }
-
-  function doRest(days) {
-    for (let i = 0; i < days; i++) passCampDay(true);
-    addLog("Camped for " + days + " day" + (days > 1 ? "s" : "") + ". Crew rested around the diesel heater.", "good");
-    closeModal();
-    checkDeaths();
-    saveGame();
-  }
-
-  // Med / Fix Modal
-  function openMedFixModal() {
-    const sick = state.crew.filter(function (c) { return c.alive && (c.illness || c.hp < 85); });
-    const sickHtml = sick.length
-      ? sick.map(function (c) {
-          return '<div class="store-item"><div class="store-item-info"><strong>' + escapeHtml(c.name) + '</strong><small>Health: ' + c.hp + '% ' + (c.illness ? '&bull; ' + escapeHtml(c.illness.name) : '') + '</small></div>' +
-            '<button type="button" class="btn btn-amber btn-xs" data-heal-name="' + escapeHtml(c.name) + '"' + (state.meds <= 0 ? ' disabled' : '') + '>Use Med Kit</button></div>';
-        }).join("")
-      : '<p>All living crew members are in good health.</p>';
-
-    const html =
-      '<p><strong>Field Med Kits:</strong> ' + state.meds + ' &bull; <strong>Rig Spare Parts:</strong> ' + state.parts + ' &bull; <strong>Rig Integrity:</strong> ' + state.rigHp + '%</p>' +
-      '<div class="store-grid">' + sickHtml + '</div>' +
-      '<div class="store-item" style="margin-top:8px;"><div class="store-item-info"><strong>Repair Iron Sled</strong><small>Restores +45% Rig Integrity using 1 Spare Part kit.</small></div>' +
-      '<button type="button" class="btn btn-amber btn-xs" id="btn-fix-rig"' + (state.parts <= 0 || state.rigHp >= 100 ? ' disabled' : '') + '>Repair Rig</button></div>';
-
-    openModal("MEDIC & RIG REPAIR", html, [{ label: "Done", cls: "btn-steel", onClick: closeModal }], true);
-
-    $("modal-body").querySelectorAll("[data-heal-name]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        const nm = btn.getAttribute("data-heal-name");
-        const member = state.crew.find(function (c) { return c.name === nm && c.alive; });
-        if (member && state.meds > 0) {
-          state.meds -= 1;
-          member.illness = null;
-          member.hp = Math.min(100, member.hp + 35);
-          addLog("Treated " + member.name + " with a Field Med Kit.", "good");
-          saveGame();
-          openMedFixModal();
-        }
-      });
-    });
-
-    const fixBtn = $("btn-fix-rig");
-    if (fixBtn) {
-      fixBtn.addEventListener("click", function () {
-        if (state.parts > 0 && state.rigHp < 100) {
-          state.parts -= 1;
-          state.rigHp = Math.min(100, state.rigHp + 45);
-          addLog("Repaired the Iron Sled treads and axle (+45% integrity).", "good");
-          saveGame();
-          openMedFixModal();
-        }
-      });
+    const l = $("rp-left"), r = $("rp-right");
+    if (l) {
+      l.addEventListener("pointerdown", function () { if (activeMini) activeMini.setSteer(-1); });
+      l.addEventListener("pointerup", function () { if (activeMini) activeMini.setSteer(0); });
+    }
+    if (r) {
+      r.addEventListener("pointerdown", function () { if (activeMini) activeMini.setSteer(1); });
+      r.addEventListener("pointerup", function () { if (activeMini) activeMini.setSteer(0); });
     }
   }
 
-  // Options Modal
-  function openOptionsModal() {
-    openModal("CARAVAN OPTIONS", '<p>Your run auto-saves locally on this device after every day and stop.</p><p>High Score: <strong>' + getHighScore() + '</strong></p>', [
-      { label: "Toggle Fullscreen", cls: "btn-steel", onClick: function () { toggleFullscreen(); } },
-      { label: "Save Now", cls: "btn-journal", onClick: function () { saveGame(); addLog("Progress saved to device.", "good"); closeModal(); } },
-      { label: "Title Screen", cls: "btn-steel", onClick: function () { saveGame(); closeModal(); showScreen("screen-title"); refreshTitleSaveBtn(); } },
-      { label: "Abandon Run", cls: "btn-danger", onClick: function () { clearSave(); closeModal(); showScreen("screen-title"); refreshTitleSaveBtn(); } }
-    ], true);
+  function arriveFortKent(rapidsBonus) {
+    state.currentLandmarkId = "fort_kent";
+    state.nextLandmarkId = null;
+    state.atLandmark = true;
+    state.traveling = false;
+    state.ended = true;
+    state.visitedIds.push("fort_kent");
+    clearSave();
+
+    const prof = getProfession(state.professionId);
+    const alive = aliveCrew().length;
+    const raw = alive * 500 + Math.round(state.chips * 0.5) + Math.round(state.supplies.food * 0.4) +
+      Math.round(state.supplies.fuel * 2) + Math.round(state.rigHp * 3) + (rapidsBonus || 0);
+    const totalScore = Math.round(raw * prof.scoreMult);
+    const leaderTag = state.party[0].name + " (" + prof.name.split(" ").pop() + ")";
+    recordHighScore({ name: leaderTag, score: totalScore, date: formatDate(state.date), survivors: alive, miles: DATA.TOTAL_MILES });
+
+    if (window.MAINE_SFX) window.MAINE_SFX.good();
+    updateHud(); renderInfoPanel();
+
+    openModal(
+      "FORT KENT SAFE HAVEN — VICTORY!",
+      "<h3>You Made It 2,000 Miles North!</h3>" +
+      "<p>Arrived on <strong>" + formatDate(state.date) + "</strong> after <strong>" + state.days + " days</strong> on the road.</p>" +
+      "<p><strong>Survivors:</strong> " + alive + "/5 &bull; <strong>Rapids Bonus:</strong> +" + (rapidsBonus || 0) +
+      " &bull; <strong>Profession Multiplier:</strong> " + prof.scoreMult.toFixed(1) + "x</p>" +
+      "<p style='font-size:18px;font-weight:800;color:#2b1d10;'>FINAL SCORE: " + totalScore + "</p>",
+      [
+        { label: "View Top Ten", cls: "btn-journal", onClick: function () { openTopTenModal(leaderTag); } },
+        { label: "Return to Title", cls: "btn-amber", onClick: function () { closeModal(); refreshTitleSaveBtn(); showScreen("screen-title"); } }
+      ],
+      false
+    );
   }
 
+  // --- Travel Simulation Loop ---
   function pickRandomAlive() {
-    const alive = aliveCrew();
-    if (!alive.length) return null;
-    return alive[Math.floor(Math.random() * alive.length)];
+    const a = aliveCrew();
+    return a.length ? a[Math.floor(Math.random() * a.length)] : null;
   }
 
-  // Camp / Rest day tick
   function passCampDay(isRest) {
-    advanceDate(state.date, 1);
-    state.daysElapsed += 1;
-    const w = rollWeather(state.date.month, state.miles);
-    state.weather = w.weather;
-    state.temp = w.temp;
+    state.date = advanceDate(state.date, 1);
+    state.days += 1;
+    const w = rollWeather(state.date.month, state.currentLat);
+    state.weather = w.id; state.temp = w.temp;
 
     const alive = aliveCrew();
     const rat = getRations();
-    const foodNeeded = alive.length * rat.lbPerPerson;
-    if (state.food >= foodNeeded) {
-      state.food -= foodNeeded;
-    } else {
-      state.food = 0;
-      alive.forEach(function (c) { c.hp = Math.max(0, c.hp - 8); });
-    }
+    const foodNeed = alive.length * rat.lbPerPerson;
+    const prof = getProfession(state.professionId);
+    const hasFood = state.supplies.food >= foodNeed * 0.5;
+    state.supplies.food = Math.max(0, state.supplies.food - foodNeed);
 
-    const medicBonus = state.professionId === "medic" ? 5 : 0;
-    const loggerBonus = state.professionId === "logger" ? 3 : 0;
-    alive.forEach(function (c) {
-      if (isRest) {
-        c.hp = Math.min(100, c.hp + 9 + medicBonus + loggerBonus);
-        if (c.illness && Math.random() < (0.35 + (state.professionId === "medic" ? 0.25 : 0))) {
-          addLog(c.name + " recovered from " + c.illness.name + ".", "good");
-          c.illness = null;
-        }
+    alive.forEach(function (m) {
+      let delta = isRest ? (12 + Math.round(7 * (prof.healBonus || 0))) : rat.healthDelta;
+      if (!hasFood) delta -= 7;
+      if (state.temp < 30 && state.supplies.coats < alive.length) delta -= 5;
+      if (m.illness) delta -= 4;
+      m.hp = Math.max(0, Math.min(100, m.hp + delta));
+      if (isRest && m.illness && Math.random() < 0.35 + (prof.healBonus || 0) * 0.3) {
+        addLog(m.name + " recovered from " + m.illness + ".", "good");
+        m.illness = null;
       }
     });
-    updateHud();
-  }
-
-  // Travel loop
-  function startTravel() {
-    if (!state || state.finished) return;
-    const lm = DATA.LANDMARKS[state.landmarkIndex];
-    const presque = DATA.LANDMARKS.find(function (x) { return x.id === "presque_isle"; });
-    if (!state.finaleDone && presque && state.crossedRivers.presque_isle && state.miles >= presque.mile && lm && lm.id === "fort_kent") {
-      openFinaleChoice();
-      return;
-    }
-    if (state.atLandmark) {
-      if (lm.type === "river" && !state.crossedRivers[lm.id]) {
-        openRiverCrossing(lm);
-        return;
-      }
-      if (lm.id === "presque_isle" && state.crossedRivers[lm.id] && !state.finaleDone) {
-        openFinaleChoice();
-        return;
-      }
-      if (lm.type === "goal") {
-        showVictoryScreen();
-        return;
-      }
-      leaveLandmark();
-    }
-    state.traveling = true;
-    updateHud();
-    if (travelTimer) clearInterval(travelTimer);
-    travelTimer = setInterval(stepTravelDay, 900);
-  }
-
-  function leaveLandmark() {
-    state.atLandmark = false;
-    if (state.landmarkIndex < DATA.LANDMARKS.length - 1) {
-      state.landmarkIndex += 1;
-    }
-    setInfoMode("landmark");
-    updateHud();
+    checkDeaths();
   }
 
   function pauseTravel() {
     if (state) state.traveling = false;
-    if (travelTimer) {
-      clearInterval(travelTimer);
-      travelTimer = null;
-    }
+    if (travelTimer) { clearInterval(travelTimer); travelTimer = null; }
     updateHud();
+  }
+
+  function leaveLandmark() {
+    const curLm = getLandmark(state.currentLandmarkId);
+    if (curLm.id === "fort_kent") return;
+    if (curLm.fork && !state.nextLandmarkId) {
+      openForkModal(curLm);
+      return;
+    }
+    if (curLm.id === "presque_isle") {
+      openFinaleChoice();
+      return;
+    }
+    if (!state.nextLandmarkId && curLm.nextId) {
+      const nxt = getLandmark(curLm.nextId);
+      state.nextLandmarkId = nxt.id;
+      state.legTotalMiles = legDistance(curLm, nxt);
+      state.legTraveled = 0;
+    }
+    state.atLandmark = false;
+    startTravel();
+  }
+
+  function startTravel() {
+    if (!state || state.ended) return;
+    if (state.atLandmark) {
+      const curLm = getLandmark(state.currentLandmarkId);
+      if (curLm.fork) { openForkModal(curLm); return; }
+      leaveLandmark(); return;
+    }
+    if (state.supplies.fuel <= 0) {
+      addLog("Tank is dry! Scavenge Fuel or Buy/Trade before rolling.", "warn");
+      updateHud(); return;
+    }
+    state.traveling = true;
+    updateHud();
+    if (travelTimer) clearInterval(travelTimer);
+    travelTimer = setInterval(stepTravelDay, 520);
   }
 
   function stepTravelDay() {
-    if (!state || !state.traveling || state.finished) return;
-    window.MAINE_SFX.step();
-
-    advanceDate(state.date, 1);
-    state.daysElapsed += 1;
-    const w = rollWeather(state.date.month, state.miles);
-    state.weather = w.weather;
-    state.temp = w.temp;
-
-    const pace = getPace();
-    const rat = getRations();
-    const alive = aliveCrew();
-    if (alive.length === 0) {
+    if (!state || !state.traveling || state.ended) { pauseTravel(); return; }
+    if (state.supplies.fuel <= 0) {
       pauseTravel();
-      showGameOver();
+      addLog("Out of diesel! Stopped on the shoulder. Tap Scavenge Fuel.", "warn");
       return;
     }
 
-    // Fuel & distance
-    let milesToday = 0;
-    const fuelBurn = +(3.2 * pace.fuelMult * state.weather.fuelMod).toFixed(1);
-    if (state.fuel > 0) {
-      state.fuel = Math.max(0, +(state.fuel - fuelBurn).toFixed(1));
-      const baseMi = pace.minMi + Math.random() * (pace.maxMi - pace.minMi);
-      const rigMod = state.rigHp < 35 ? 0.65 : 1.0;
-      milesToday = Math.max(3, Math.round(baseMi * state.weather.speedMod * rigMod));
-    } else {
-      milesToday = 3 + Math.floor(Math.random() * 3);
-    }
+    const pace = getPace();
+    const wt = DATA.WEATHER_TYPES[state.weather] || DATA.WEATHER_TYPES.cool_clear;
+    const baseDist = pace.milesMin + Math.random() * (pace.milesMax - pace.milesMin);
+    const rigFactor = state.rigHp < 40 ? 0.72 : 1.0;
+    const stepMi = Math.max(4, Math.round(baseDist * wt.travelMult * rigFactor));
+    const fuelUse = +(1.15 * pace.fuelMult).toFixed(2);
 
-    // Rig wear
-    state.rigHp = Math.max(10, state.rigHp - Math.round(pace.wear * (state.weather.id === "mud" ? 1.5 : 1)));
+    state.supplies.fuel = Math.max(0, +(state.supplies.fuel - fuelUse).toFixed(2));
+    state.miles += stepMi;
+    state.legTraveled += stepMi;
 
-    // Food & health
-    const foodNeeded = alive.length * rat.lbPerPerson;
-    let starving = false;
-    if (state.food >= foodNeeded) {
-      state.food -= foodNeeded;
-    } else {
-      state.food = 0;
-      starving = true;
-    }
+    // Interpolate latitude along current leg
+    const curLm = getLandmark(state.currentLandmarkId);
+    const nextLm = getLandmark(state.nextLandmarkId);
+    const frac = Math.min(1, state.legTraveled / Math.max(1, state.legTotalMiles));
+    state.currentLat = curLm.lat + (nextLm.lat - curLm.lat) * frac;
 
-    const gearShort = state.temp < 22 && state.gear < alive.length;
-    const paceDrain = pace.id === "grueling" ? -4 : pace.id === "hard" ? -1 : 1;
+    passCampDay(false);
+    if (state.ended) return;
 
-    alive.forEach(function (c) {
-      let delta = rat.healthDelta + paceDrain;
-      if (starving) delta -= 9;
-      if (gearShort) delta -= 4;
-      if (state.weather.id === "blizzard") delta -= 3;
-      if (state.weather.id === "toxic") delta -= 4;
-      if (c.illness) delta -= (c.illness.severity * 3);
-      c.hp = Math.max(0, Math.min(100, c.hp + delta));
+    // Check nearby saved tombstones!
+    checkRoadsideTombstones();
 
-      // Chance of new illness
-      if (!c.illness && Math.random() < (gearShort ? 0.08 : state.weather.id === "toxic" ? 0.09 : 0.025)) {
-        const ill = gearShort ? DATA.ILLNESSES[0] : (state.weather.id === "toxic" ? DATA.ILLNESSES[2] : DATA.ILLNESSES[Math.floor(Math.random() * DATA.ILLNESSES.length)]);
-        c.illness = ill;
-        addLog(c.name + " came down with " + ill.name + "!", "bad");
-      }
-    });
-
-    // Advance miles & check landmark arrival
-    const targetLm = DATA.LANDMARKS[state.landmarkIndex];
-    state.miles += milesToday;
-    if (state.miles >= targetLm.mile) {
-      state.miles = targetLm.mile;
-      state.atLandmark = true;
+    // Arrived at next landmark?
+    if (state.legTraveled >= state.legTotalMiles) {
       pauseTravel();
-      addLog("Arrived at " + targetLm.name + " (Mile " + targetLm.mile + ").", "good");
-      setInfoMode("landmark");
-      saveGame();
-      if (targetLm.type === "goal") {
-        showVictoryScreen();
-        return;
+      state.currentLandmarkId = nextLm.id;
+      state.currentLat = nextLm.lat;
+      state.atLandmark = true;
+      state.talkIdx = 0;
+      if (state.visitedIds.indexOf(nextLm.id) === -1) state.visitedIds.push(nextLm.id);
+
+      if (nextLm.nextId) {
+        const after = getLandmark(nextLm.nextId);
+        state.nextLandmarkId = after.id;
+        state.legTotalMiles = legDistance(nextLm, after);
+        state.legTraveled = 0;
+      } else {
+        state.nextLandmarkId = null;
+        state.legTotalMiles = 0;
+        state.legTraveled = 0;
       }
-      if (targetLm.type === "river") {
-        openRiverCrossing(targetLm);
-        return;
+
+      if (window.MAINE_SFX) window.MAINE_SFX.good();
+      addLog("Arrived at " + nextLm.name + " (Mile " + Math.round(state.miles) + ").", "good");
+      setInfoMode("journal");
+      updateHud(); saveGame();
+
+      if (nextLm.river) {
+        openRiverCrossing(nextLm, function () {
+          updateHud(); renderInfoPanel();
+        });
       }
-      if (targetLm.type === "outpost") {
-        openModal("ARRIVED AT " + targetLm.name.toUpperCase(), '<p>' + escapeHtml(targetLm.blurb) + '</p>', [
-          { label: "Open Trading Post", cls: "btn-amber", onClick: function () { openStoreModal(targetLm, false); } },
-          { label: "Explore / Talk", cls: "btn-journal", onClick: closeModal }
-        ], true);
-        return;
-      }
-    } else if (Math.random() < 0.24) {
-      // Random Trail Event
+      return;
+    }
+
+    // Random trail events (~11% per day)
+    if (Math.random() < 0.11) {
       triggerRandomEvent();
     }
 
-    checkDeaths();
-    if (infoMode === "landmark" || infoMode === "status") renderInfoPanel();
     updateHud();
+    renderInfoPanel();
     saveGame();
   }
 
+  function checkRoadsideTombstones() {
+    const tombs = getTombstones();
+    let near = null;
+    for (let i = 0; i < tombs.length; i++) {
+      const t = tombs[i];
+      const key = t.name + "@" + t.mile;
+      if (Math.abs(state.miles - t.mile) <= 14) {
+        near = t;
+        if (state.seenTombs.indexOf(key) === -1) {
+          state.seenTombs.push(key);
+          pauseTravel();
+          openModal(
+            "ROADSIDE TOMBSTONE — MILE " + t.mile,
+            '<div class="tombstone-box"><h3>HERE LIES ' + escapeHtml(t.name.toUpperCase()) + '</h3><p>' + escapeHtml(t.date) + '</p><p>&ldquo;' + escapeHtml(t.epitaph) + '&rdquo;</p></div>',
+            [{ label: "Pay Respects & Continue", cls: "btn-amber", onClick: function () { closeModal(); startTravel(); } }],
+            true
+          );
+          break;
+        }
+      }
+    }
+    state.nearbyTombstone = near;
+  }
+
   function triggerRandomEvent() {
-    pauseTravel();
-    const roll = Math.random();
-    if (roll < 0.2) {
-      // Raiders
-      const bribe = 40;
-      window.MAINE_SFX.alert();
-      openModal("I-95 RAIDERS!", '<p>Three snow-buggies block the overpass ahead, waving shotguns. Their leader demands ' + bribe + ' ' + DATA.CURRENCY + ' or a fight.</p>', [
-        {
-          label: "Fight Back (-6 Ammo)",
-          cls: "btn-amber",
-          disabled: state.ammo < 6,
-          onClick: function () {
-            state.ammo -= 6;
-            if (Math.random() < 0.78) {
-              const lootFuel = 8;
-              state.fuel += lootFuel;
-              addLog("Drove off the raiders and siphoned " + lootFuel + " gal of diesel from a ditched buggy!", "good");
-            } else {
-              const v = pickRandomAlive();
-              if (v) v.hp = Math.max(5, v.hp - 22);
-              addLog("Chased off the raiders, but " + (v ? v.name : "a crew member") + " took a graze.", "warn");
-            }
-            closeModal();
-          }
-        },
-        {
-          label: "Pay Toll (" + bribe + " " + DATA.CURRENCY + ")",
-          cls: "btn-journal",
-          disabled: state.chips < bribe,
-          onClick: function () {
-            state.chips -= bribe;
-            addLog("Paid " + bribe + " Chips toll to pass the overpass raiders safely.", "warn");
-            closeModal();
-          }
-        },
-        {
-          label: "Floor It & Flee",
-          cls: "btn-steel",
-          onClick: function () {
-            state.fuel = Math.max(0, state.fuel - 5);
-            state.rigHp = Math.max(15, state.rigHp - 15);
-            const stolen = Math.min(state.food, 30);
-            state.food -= stolen;
-            addLog("Rammed past the barricade! Lost " + stolen + " lb food and took 15% rig damage.", "bad");
-            closeModal();
-          }
-        }
-      ], false);
-    } else if (roll < 0.42) {
+    const r = Math.random();
+    const prof = getProfession(state.professionId);
+    if (r < 0.24) {
       // Breakdown
-      const partsNames = ["Broken Front Axle", "Snapped Track Belt", "Dead Glow-Plug Alternator"];
-      const issue = partsNames[Math.floor(Math.random() * partsNames.length)];
-      if (state.professionId === "mechanic" && Math.random() < 0.4) {
-        addLog(issue + " — your Mill Mechanic patched it up on the spot with zero parts spent!", "good");
-        return;
-      }
-      window.MAINE_SFX.alert();
-      openModal("RIG BREAKDOWN: " + issue.toUpperCase(), '<p>The Iron Sled grinds to a halt in the drifts with a <strong>' + issue + '</strong>.</p>', [
-        {
-          label: "Use Spare Part (" + state.parts + " left)",
-          cls: "btn-amber",
-          disabled: state.parts <= 0,
-          onClick: function () {
-            state.parts -= 1;
-            state.rigHp = Math.min(100, state.rigHp + 20);
-            addLog("Fixed the " + issue + " using 1 Spare Part kit.", "good");
-            closeModal();
-          }
-        },
-        {
-          label: "Jury-Rig (Lose 2 Days)",
-          cls: "btn-steel",
-          onClick: function () {
-            passCampDay(false);
-            passCampDay(false);
-            state.rigHp = Math.max(15, state.rigHp - 12);
-            addLog("Spent 2 days jury-rigging the " + issue + ". Holding together for now.", "warn");
-            closeModal();
-          }
-        }
-      ], false);
-    } else if (roll < 0.62) {
-      // Abandoned Cache
-      const scavMult = state.professionId === "scavenger" ? 1.5 : 1.0;
-      const foundFuel = Math.round((8 + Math.floor(Math.random() * 10)) * scavMult);
-      const foundFood = Math.round((25 + Math.floor(Math.random() * 35)) * scavMult);
-      state.fuel += foundFuel;
-      state.food += foundFood;
-      addLog("Found an intact DOT plow shed! Salvaged " + foundFuel + " gal Diesel and " + foundFood + " lb canned Food.", "good");
-      openModal("ABANDONED CACHE FOUND!", '<p>Half-buried behind a collapsed Maine DOT salt shed, your crew found usable supplies:</p><p><strong>+' + foundFuel + ' gal Diesel Fuel</strong> &bull; <strong>+' + foundFood + ' lb Food</strong></p>', [
-        { label: "Load It Up", cls: "btn-amber", onClick: closeModal }
-      ], true);
-    } else if (roll < 0.78) {
-      // Wolves or Toxic Snow
-      const v = pickRandomAlive();
-      if (state.ammo >= 3) {
-        state.ammo -= 3;
-        addLog("Timber wolves circled the camp at dusk. Fired 3 warning shells and drove them back into the pines.", "warn");
+      const parts = [
+        { id: "tires", name: "Blown Tire" },
+        { id: "axles", name: "Snapped Axle" },
+        { id: "belts", name: "Snapped Drive Belt" }
+      ];
+      const p = parts[Math.floor(Math.random() * parts.length)];
+      if (state.supplies[p.id] > 0) {
+        state.supplies[p.id] -= 1;
+        addLog(p.name + "! Replaced it using a spare from the bed.", "warn");
       } else {
-        if (v) v.hp = Math.max(5, v.hp - 18);
-        const lostFood = Math.min(state.food, 25);
-        state.food -= lostFood;
-        addLog("Wolves raided the trailer in the dark! Lost " + lostFood + " lb food and " + (v ? v.name : "a crew member") + " was bitten.", "bad");
+        state.rigHp = Math.max(15, state.rigHp - 22);
+        addLog(p.name + " with no spare! Limped onward (Rig " + state.rigHp + "%).", "bad");
       }
-      updateHud();
-    } else if (roll < 0.9) {
-      // Roadside Trade
-      openRoadsideTrade();
+    } else if (r < 0.48) {
+      // Illness
+      if (Math.random() < (prof.healBonus || 0)) return;
+      const m = pickRandomAlive();
+      if (m && !m.illness) {
+        const pool = DATA.ILLNESSES.filter(function (il) {
+          return (!il.latMax || state.currentLat <= il.latMax) && (!il.latMin || state.currentLat >= il.latMin);
+        });
+        const il = pool[Math.floor(Math.random() * pool.length)] || DATA.ILLNESSES[1];
+        m.illness = il.name;
+        m.hp = Math.max(10, m.hp - 12);
+        addLog(m.name + " came down with " + il.name + "!", "bad");
+      }
+    } else if (r < 0.72) {
+      // Lucky salvage find
+      const g = 8 + Math.floor(Math.random() * 12);
+      const f = 25 + Math.floor(Math.random() * 35);
+      state.supplies.fuel += g;
+      state.supplies.food += f;
+      addLog("Found an abandoned highway cache: +" + g + " gal diesel, +" + f + " lb food!", "good");
     } else {
-      // Lost Crew Member
-      const v = pickRandomAlive();
-      if (v) {
-        passCampDay(false);
-        addLog(v.name + " wandered off scouting a frozen culvert. Lost 1 day tracking them back safely.", "warn");
-      }
-      updateHud();
+      // Weather delay or friendly scout
+      const c = 15 + Math.floor(Math.random() * 25);
+      state.chips += c;
+      addLog("Helped pull a stuck trader out of a ditch. Earned " + c + " Chips!", "good");
     }
   }
 
   function checkDeaths() {
-    const newlyDead = state.crew.filter(function (c) { return c.alive && c.hp <= 0; });
-    if (newlyDead.length === 0) return;
+    const newlyDead = state.party.filter(function (m) { return m.alive && m.hp <= 0; });
+    if (!newlyDead.length) return;
     pauseTravel();
-    const person = newlyDead[0];
-    person.alive = false;
-    person.hp = 0;
-    const cause = person.illness ? person.illness.name : "exposure on the northern run";
-    window.MAINE_SFX.alert();
-    const defaultEpi = "Here lies " + person.name + ". Lost to " + cause + " at Mile " + Math.round(state.miles) + ".";
-    const html =
-      '<div class="tombstone-box">' +
-      '<div style="font-size:12px;letter-spacing:1.5px;color:#b8c4cc;">R.I.P.</div>' +
-      '<h3 style="margin:6px 0;">' + escapeHtml(person.name) + '</h3>' +
-      '<div style="font-size:12px;">' + escapeHtml(formatDate(state.date)) + ' &bull; Mile ' + Math.round(state.miles) + '</div>' +
-      '<input id="epitaph-input" type="text" maxlength="80" value="' + escapeHtml(defaultEpi) + '" />' +
-      '</div>' +
-      '<p style="text-align:center;">Write an epitaph for the roadside marker.</p>';
+    newlyDead.forEach(function (m) {
+      m.alive = false;
+      m.hp = 0;
+      addLog(m.name + " has died on the trail at Mile " + Math.round(state.miles) + ".", "bad");
+    });
+    if (window.MAINE_SFX) window.MAINE_SFX.bad();
 
-    openModal("CREW MEMBER LOST", html, [
-      {
-        label: "Place Marker & Continue",
-        cls: "btn-amber",
-        onClick: function () {
-          const epi = ($("epitaph-input") && $("epitaph-input").value.trim()) || defaultEpi;
-          state.tombstones.push({ name: person.name, mile: Math.round(state.miles), date: formatDate(state.date), epitaph: epi });
-          addLog(person.name + " died of " + cause + ". Marker placed: '" + epi + "'", "bad");
-          closeModal();
-          if (aliveCrew().length === 0) {
-            showGameOver();
-          } else {
-            checkDeaths();
+    const first = newlyDead[0];
+    if (!aliveCrew().length) {
+      showGameOver();
+      return;
+    }
+
+    openModal(
+      "A CREW MEMBER HAS FALLEN",
+      '<p><strong>' + escapeHtml(first.name) + '</strong> died at Mile ' + Math.round(state.miles) + ' (' + formatDate(state.date) + ').</p>' +
+      '<p>Carve a roadside tombstone? Future caravans will see it on this mile of highway:</p>' +
+      '<input id="tomb-input" type="text" maxlength="64" value="Brave to the last mile." style="width:100%;padding:7px;border:2px solid #5b3d26;border-radius:5px;font-size:13px;" />',
+      [
+        {
+          label: "Carve Tombstone & Continue",
+          cls: "btn-amber",
+          onClick: function () {
+            const ep = ($("tomb-input") && $("tomb-input").value.trim()) || "Brave to the last mile.";
+            saveTombstone({ mile: Math.round(state.miles), name: first.name, date: formatDate(state.date), epitaph: ep });
+            closeModal(); updateHud(); renderInfoPanel(); saveGame();
           }
         }
-      }
-    ], false);
+      ],
+      false
+    );
   }
 
   function showGameOver() {
-    state.finished = true;
+    state.ended = true;
     clearSave();
-    openModal("CARAVAN LOST IN THE FREEZE", '<p>All five members of your caravan have perished along the I-95 corridor at Mile ' + Math.round(state.miles) + ' of ' + DATA.TOTAL_MILES + '.</p><p>The Iron Sled sits silent under the drifting Maine snow.</p>', [
-      { label: "Try Again", cls: "btn-amber", onClick: function () { closeModal(); setupStep = 1; showScreen("screen-setup"); renderSetup(); } },
-      { label: "Title Screen", cls: "btn-steel", onClick: function () { closeModal(); showScreen("screen-title"); refreshTitleSaveBtn(); } }
-    ], false);
+    openModal(
+      "CARAVAN LOST",
+      "<p>All five members of your caravan perished along the Long Road North at <strong>Mile " + Math.round(state.miles) + "</strong>.</p>" +
+      "<p>Fort Kent Safe Haven was " + Math.max(0, DATA.TOTAL_MILES - Math.round(state.miles)) + " miles further north.</p>",
+      [{ label: "Return to Title", cls: "btn-amber", onClick: function () { closeModal(); refreshTitleSaveBtn(); showScreen("screen-title"); } }],
+      false
+    );
   }
 
-  function showVictoryScreen() {
-    state.finished = true;
-    clearSave();
-    window.MAINE_SFX.win();
-    const prof = getProfession(state.professionId);
-    const survivors = aliveCrew().length;
-    const survPts = survivors * 500;
-    const rigPts = Math.round(state.rigHp * 4);
-    const supplyPts = Math.round(state.food * 0.5 + state.fuel * 3 + state.parts * 40 + state.meds * 40 + state.ammo * 1 + state.gear * 20);
-    const chipPts = Math.round(state.chips * 0.5);
-    const rapidsPts = state.rapidsBonus || 0;
-    const rawTotal = survPts + rigPts + supplyPts + chipPts + rapidsPts;
-    const finalScore = Math.round(rawTotal * prof.multiplier);
-    setHighScore(finalScore);
-
-    const html =
-      '<p><strong>YOU MADE IT TO FORT KENT SAFE HAVEN!</strong></p>' +
-      '<p>' + escapeHtml(DATA.LANDMARKS[DATA.LANDMARKS.length - 1].blurb) + '</p>' +
-      '<table class="score-table">' +
-      '<tr><td>Surviving Crew (' + survivors + '/5)</td><td>' + survPts + '</td></tr>' +
-      '<tr><td>Iron Sled Condition (' + state.rigHp + '%)</td><td>' + rigPts + '</td></tr>' +
-      '<tr><td>Remaining Supplies</td><td>' + supplyPts + '</td></tr>' +
-      '<tr><td>Remaining ' + DATA.CURRENCY + ' (' + state.chips + ')</td><td>' + chipPts + '</td></tr>' +
-      '<tr><td>St. John rapids bonus</td><td>' + rapidsPts + '</td></tr>' +
-      '<tr><td>Profession Multiplier (' + escapeHtml(prof.name) + ')</td><td>&times; ' + prof.multiplier.toFixed(1) + '</td></tr>' +
-      '<tr class="score-total"><td><strong>FINAL TRAIL SCORE</strong></td><td><strong>' + finalScore + '</strong></td></tr>' +
-      '</table>';
-
-    openModal("FORT KENT REACHED — FINAL SCORE", html, [
-      { label: "Play Again", cls: "btn-amber", onClick: function () { closeModal(); setupStep = 1; showScreen("screen-setup"); renderSetup(); } },
-      { label: "Title Screen", cls: "btn-steel", onClick: function () { closeModal(); showScreen("screen-title"); refreshTitleSaveBtn(); } }
-    ], false);
+  function openOptionsModal() {
+    pauseTravel();
+    openModal(
+      "CARAVAN OPTIONS",
+      "<p>Progress saves automatically after every day on the road.</p>",
+      [
+        { label: "Top Ten Scores", cls: "btn-journal", onClick: function () { openTopTenModal(); } },
+        { label: "Save & Quit to Title", cls: "btn-olive", onClick: function () { saveGame(); closeModal(); refreshTitleSaveBtn(); showScreen("screen-title"); } },
+        { label: "Resume", cls: "btn-amber", onClick: closeModal }
+      ],
+      true
+    );
   }
 
-  function refreshTitleSaveBtn() {
-    const saved = loadSave();
-    $("btn-continue-save").classList.toggle("hidden", !saved);
-    const hi = getHighScore();
-    $("title-highscore").textContent = (hi > 0 ? "Best Score: " + hi + " • " : "") + "Offline • Landscape • No Ads";
-  }
-
-  // Main animation loop for title & travel canvases
-  function fitCanvas(canvas) {
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const w = Math.max(320, Math.round(rect.width));
-    const h = Math.max(200, Math.round(rect.height));
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
+  // --- Fullscreen & Animation Loop ---
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+      if (p && p.then) p.then(function () {
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(function () {});
+      }).catch(function () {});
+    } else if (document.exitFullscreen) {
+      document.exitFullscreen().catch(function () {});
     }
   }
 
+  function refreshTitleSaveBtn() {
+    const sv = loadSave();
+    $("btn-continue-save").classList.toggle("hidden", !sv);
+  }
+
   function animationLoop() {
-    animTick += 1;
+    tick += 1;
     if ($("screen-title").classList.contains("screen-active")) {
-      fitCanvas($("title-canvas"));
-      ART.renderTitleScene($("title-canvas"), animTick);
+      ART.renderTitleScene($("title-canvas"), tick);
     } else if ($("screen-game").classList.contains("screen-active") && state) {
-      if (state.traveling) {
-        const paceSpeed = state.pace === "grueling" ? 3.2 : state.pace === "hard" ? 2.3 : 1.5;
-        state.visualScroll = (state.visualScroll || 0) + (state.fuel > 0 ? paceSpeed : 0.6);
-      }
-      fitCanvas($("travel-canvas"));
-      ART.renderTravelScene($("travel-canvas"), state, animTick);
+      ART.renderTravelScene($("travel-canvas"), state, tick);
     }
     requestAnimationFrame(animationLoop);
   }
 
-  // Wire up UI events
   function init() {
     ART.injectIcons();
     refreshTitleSaveBtn();
+    const top = getHighScores()[0];
+    if (top) $("title-highscore").textContent = "Top Score: " + top.score + " (" + top.name + ") • Offline • Landscape • No Ads";
 
     $("btn-new-game").addEventListener("click", function () {
-      window.MAINE_SFX.click();
-      setupStep = 1;
-      showScreen("screen-setup");
-      renderSetup();
+      setupDraft = { step: 1, profId: "mechanic", names: DATA.DEFAULT_NAMES.slice(), month: 4 };
+      renderSetup(); showScreen("screen-setup");
     });
-
     $("btn-continue-save").addEventListener("click", function () {
-      window.MAINE_SFX.click();
-      const saved = loadSave();
-      if (saved) {
-        state = saved;
-        state.traveling = false;
-        showScreen("screen-game");
-        setInfoMode("landmark");
-        renderLog();
-        updateHud();
-      }
+      const sv = loadSave();
+      if (!sv) return;
+      state = sv; state.traveling = false;
+      showScreen("screen-game"); setInfoMode("journal"); updateHud(); renderLog();
     });
-
-    $("btn-title-guide").addEventListener("click", function () {
-      window.MAINE_SFX.click();
-      const html = DATA.GUIDE_PAGES.map(function (g) {
-        return '<p><strong>' + escapeHtml(g.title) + '</strong><br>' + escapeHtml(g.body) + '</p>';
-      }).join("");
-      openModal("NORTH OF PORTLAND — FIELD GUIDE", html, [{ label: "Close", cls: "btn-amber", onClick: closeModal }], true);
-    });
-
+    $("btn-title-scores").addEventListener("click", function () { openTopTenModal(); });
+    $("btn-title-guide").addEventListener("click", openGuideModal);
     $("btn-title-fs").addEventListener("click", toggleFullscreen);
     $("btn-rotate-fs").addEventListener("click", toggleFullscreen);
-    document.querySelectorAll(".btn-fs-toggle").forEach(function (b) {
-      b.addEventListener("click", toggleFullscreen);
-    });
+    document.querySelectorAll(".btn-fs-toggle").forEach(function (b) { b.addEventListener("click", toggleFullscreen); });
 
     $("btn-setup-back").addEventListener("click", function () {
-      window.MAINE_SFX.click();
-      if (setupStep > 1) {
-        setupStep -= 1;
-        renderSetup();
-      } else {
-        showScreen("screen-title");
-      }
+      if (setupDraft.step > 1) { setupDraft.step -= 1; renderSetup(); }
+      else showScreen("screen-title");
     });
-
     $("btn-setup-next").addEventListener("click", function () {
-      window.MAINE_SFX.click();
-      if (setupStep < 3) {
-        setupStep += 1;
-        renderSetup();
-      } else {
-        startNewRun();
-      }
+      if (setupDraft.step < 3) { setupDraft.step += 1; renderSetup(); }
+      else startNewRun();
     });
 
-    $("btn-info-prev").addEventListener("click", function () {
-      window.MAINE_SFX.click();
-      if (infoPages.length > 1) {
-        infoPageIdx = (infoPageIdx - 1 + infoPages.length) % infoPages.length;
-        renderInfoPanel();
-      }
-    });
-
-    $("btn-info-next").addEventListener("click", function () {
-      window.MAINE_SFX.click();
-      if (infoPages.length > 1) {
-        infoPageIdx = (infoPageIdx + 1) % infoPages.length;
-        renderInfoPanel();
-      }
-    });
-
+    $("btn-modal-close").addEventListener("click", closeModal);
     $("btn-continue").addEventListener("click", function () {
-      window.MAINE_SFX.click();
-      if (state.traveling) pauseTravel();
-      else startTravel();
+      if (!state) return;
+      if (state.traveling) pauseTravel(); else startTravel();
     });
-
-    $("btn-options").addEventListener("click", function () {
-      window.MAINE_SFX.click();
-      openOptionsModal();
-    });
-
-    $("btn-modal-close").addEventListener("click", function () {
-      window.MAINE_SFX.click();
-      closeModal();
-    });
-
+    $("btn-options").addEventListener("click", openOptionsModal);
+    $("btn-scavenge").addEventListener("click", doScavengeFuel);
     $("btn-sound-toggle").addEventListener("click", function () {
-      sfxEnabled = !sfxEnabled;
-      $("btn-sound-toggle").textContent = "SFX: " + (sfxEnabled ? "On" : "Off");
+      soundOn = !soundOn;
+      $("btn-sound-toggle").textContent = soundOn ? "SFX: On" : "SFX: Off";
+    });
+    $("btn-info-prev").addEventListener("click", function () {
+      if (!state) return;
+      state.guidePage = (state.guidePage - 1 + DATA.GUIDE_PAGES.length) % DATA.GUIDE_PAGES.length;
+      renderInfoPanel();
+    });
+    $("btn-info-next").addEventListener("click", function () {
+      if (!state) return;
+      state.guidePage = (state.guidePage + 1) % DATA.GUIDE_PAGES.length;
+      renderInfoPanel();
     });
 
     document.querySelectorAll(".hud-icon-btn").forEach(function (btn) {
       btn.addEventListener("click", function () {
         if (!state) return;
-        window.MAINE_SFX.click();
         const act = btn.getAttribute("data-action");
-        if (act === "trade") {
-          pauseTravel();
-          const lm = DATA.LANDMARKS[state.landmarkIndex];
-          if (state.atLandmark && lm.type === "outpost") openStoreModal(lm, false);
-          else openRoadsideTrade();
-        } else if (act === "rest") {
-          pauseTravel();
-          openRestModal();
-        } else if (act === "hunt") {
-          pauseTravel();
-          openHuntModal();
-        } else if (act === "heal") {
-          pauseTravel();
-          openMedFixModal();
-        } else {
-          setInfoMode(act);
-        }
+        if (act === "map") openMapModal();
+        else if (act === "trade") openRoadsideTrade();
+        else if (act === "rest") openRestModal();
+        else if (act === "hunt") openHuntModal();
+        else if (act === "heal") openMedFixModal();
+        else setInfoMode(act);
       });
     });
+
+    // Expose read/test hook for automated smoke tests
+    window.__MAINE_TEST = {
+      getState: function () { return state; },
+      stepDay: function () { if (state && !state.ended) { state.traveling = true; stepTravelDay(); state.traveling = false; } },
+      leave: leaveLandmark,
+      scavenge: doScavengeFuel,
+      rest: doRest,
+      openMap: openMapModal,
+      openFork: function () { const lm = getLandmark(state.currentLandmarkId); if (lm.fork) openForkModal(lm); },
+      openHunt: openHuntModal,
+      openTopTen: openTopTenModal,
+      setInfo: setInfoMode,
+      startQuickRun: function (month, profId) {
+        setupDraft = { step: 3, profId: profId || "mechanic", names: DATA.DEFAULT_NAMES.slice(), month: month || 4 };
+        startNewRun();
+        buyStarterKit(1.0);
+        closeModal();
+        updateHud();
+        renderInfoPanel();
+      }
+    };
 
     requestAnimationFrame(animationLoop);
   }
