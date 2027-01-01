@@ -13,7 +13,7 @@ window.MAINE_MINI = (function () {
 
   function drawCover(ctx, im, w, h, ox) {
     if (!ready(im)) return false;
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
     const scale = Math.max(w / im.naturalWidth, h / im.naturalHeight);
     const dw = im.naturalWidth * scale;
     const dh = im.naturalHeight * scale;
@@ -238,7 +238,7 @@ window.MAINE_MINI = (function () {
     if(!ready(im))return;
     const b=coverRect(c,w,h,walk);
     ctx.save();
-    ctx.imageSmoothingEnabled=false;
+    ctx.imageSmoothingEnabled = true;
     ctx.fillStyle="rgba(15,18,12,.25)";
     ctx.beginPath();ctx.ellipse(c.x,c.foot-1,b.w*.38,Math.max(2,b.w*.055),0,0,Math.PI*2);ctx.fill();
     ctx.drawImage(im,b.x,b.y,b.w,b.h);
@@ -341,7 +341,7 @@ window.MAINE_MINI = (function () {
       const d = dims(a);
       const spr = a.sp.spr ? img(a.sp.spr) : null;
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
       ctx.translate(Math.round(a.x), Math.round(a.foot));
       if (fallen) {
         ctx.scale(1, .38);
