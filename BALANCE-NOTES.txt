@@ -8,3 +8,5 @@ Changes in js/game.js and js/data.js:
 - Pace breakChance now affects breakdowns
 - Delays mostly 1 day; bandit theft less severe
 - Weather aliases: storm, rain, fog, cold_clear
+
+Replace these two files in your repo and commit.
